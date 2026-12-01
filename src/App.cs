@@ -1,0 +1,199 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace Bean
+{
+    static class App
+    {
+        [STAThread] static void Main()
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+            try
+            {
+                var prefs = new Preferences();
+                while (true)
+                {
+                    Rectangle region;
+                    using (var picker = new Picker(prefs))
+                    {
+                        if (picker.ShowDialog() != DialogResult.OK) return;
+                        region = picker.Selection;
+                    }
+                    using (var bar = new RecordBar(region, prefs))
+                    {
+                        bar.ShowDialog();
+                        if (bar.Saved == null) return;
+                        using (var receipt = new Receipt(bar.Saved, bar.Duration, bar.LowSpace))
+                            if (receipt.ShowDialog() != DialogResult.Retry) return;
+                    }
+                }
+            }
+            catch (Exception e) { MessageBox.Show(e.Message, "Bean", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+        }
+        internal static void Open(string path)
+        {
+            try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
+            catch (Exception e) { MessageBox.Show(e.Message, "Bean"); }
+        }
+    }
+
+    sealed class Preferences
+    {
+        static readonly string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Bean", "preferences.txt");
+        public string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Bean");
+        public bool Gif;
+        public Preferences()
+        {
+            if (!File.Exists(path)) return;
+            string[] lines = File.ReadAllLines(path);
+            Gif = lines.Length > 0 && lines[0] == "gif";
+            if (lines.Length > 1 && Path.IsPathRooted(lines[1])) Folder = lines[1];
+        }
+        public void Save()
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllLines(path, new string[] { Gif ? "gif" : "mp4", Folder });
+            }
+            catch (Exception e) { MessageBox.Show("Bean can use this choice for this session. " + e.Message, "Preferences"); }
+        }
+    }
+
+    class BeanForm : Form
+    {
+        internal static readonly Color Ink = Color.FromArgb(27, 37, 35), Soft = Color.FromArgb(53, 66, 60),
+            Leaf = Color.FromArgb(197, 237, 155), Paper = Color.FromArgb(249, 248, 236), Muted = Color.FromArgb(184, 197, 183);
+        [DllImport("user32.dll")] internal static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
+        readonly ToolTip tips = new ToolTip();
+        protected readonly float scale;
+        protected int Px(int v) { return (int)Math.Round(v * scale); }
+        protected BeanForm()
+        {
+            using (var g = Graphics.FromHwnd(IntPtr.Zero)) scale = Math.Max(1, g.DpiX / 96f);
+            AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual; KeyPreview = true;
+            BackColor = Ink; ForeColor = Paper; Font = Typeface(14, false);
+            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); Text = "Bean";
+        }
+        protected Font Typeface(int px, bool bold)
+        { return new Font("Segoe UI", Px(px), bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel); }
+        protected Rectangle Box(int x, int y, int w, int h) { return new Rectangle(Px(x), Px(y), Px(w), Px(h)); }
+        protected Button ActionButton(Control parent, string label, Rectangle bounds, Action action, string hint)
+        {
+            var button = new Button { Text = label, Bounds = bounds, FlatStyle = FlatStyle.Flat,
+                BackColor = Soft, ForeColor = Paper, Cursor = Cursors.Hand, TabStop = true,
+                AccessibleName = String.IsNullOrEmpty(hint) ? label : hint };
+            button.FlatAppearance.BorderSize = 0;
+            button.Click += delegate { action(); }; parent.Controls.Add(button);
+            if (!String.IsNullOrEmpty(hint)) tips.SetToolTip(button, hint);
+            return button;
+        }
+        protected Label Caption(Control parent, string label, Rectangle bounds, int fontSize, bool bold)
+        {
+            var c = new Label { Text = label, Bounds = bounds, Font = Typeface(fontSize, bold),
+                ForeColor = Paper, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleLeft,
+                AutoEllipsis = true };
+            parent.Controls.Add(c); return c;
+        }
+        protected void Logo(Control parent, Rectangle bounds)
+        {
+            var picture = new PictureBox { Bounds = bounds, Image = Icon.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom };
+            parent.Controls.Add(picture);
+            picture.Disposed += delegate { picture.Image.Dispose(); };
+        }
+        protected void Accent(Button b, bool active)
+        { b.BackColor = active ? Leaf : Soft; b.ForeColor = active ? Ink : Paper; }
+        protected override void Dispose(bool disposing)
+        { if (disposing) tips.Dispose(); base.Dispose(disposing); }
+    }
+
+    sealed class Picker : BeanForm
+    {
+        readonly Preferences prefs;
+        readonly Bitmap desktop;
+        readonly Panel dock;
+        readonly Button mp4, gif;
+        Point anchor, current;
+        bool dragging;
+        public Rectangle Selection { get; private set; }
+        public Picker(Preferences prefs)
+        {
+            this.prefs = prefs;
+            Rectangle all = SystemInformation.VirtualScreen;
+            Bounds = all; TopMost = true; DoubleBuffered = true; Cursor = Cursors.Cross;
+            desktop = new Bitmap(all.Width, all.Height);
+            using (Graphics g = Graphics.FromImage(desktop)) g.CopyFromScreen(all.Location, Point.Empty, all.Size);
+            Rectangle display = Screen.FromPoint(Cursor.Position).WorkingArea;
+            dock = new Panel { BackColor = Ink, Cursor = Cursors.Default, Size = new Size(Px(544), Px(64)) };
+            dock.Location = new Point(display.Left - all.Left + (display.Width - dock.Width) / 2, display.Top - all.Top + Px(28));
+            Controls.Add(dock);
+            Logo(dock, Box(12, 13, 38, 38));
+            Caption(dock, "Bean", Box(58, 6, 150, 29), 22, true);
+            Caption(dock, "Drag an area to record", Box(59, 34, 168, 22), 13, false).ForeColor = Muted;
+            mp4 = ActionButton(dock, "MP4", Box(228, 14, 63, 36), delegate { SetFormat(false); }, "MP4 video (M)");
+            gif = ActionButton(dock, "GIF", Box(294, 14, 57, 36), delegate { SetFormat(true); }, "Animated GIF (G)");
+            ActionButton(dock, "Folder…", Box(368, 14, 89, 36), PickFolder, "Choose where to save recordings");
+            ActionButton(dock, "×", Box(487, 14, 40, 36), Close, "Cancel selection (Esc)");
+            Accent(mp4, !prefs.Gif); Accent(gif, prefs.Gif);
+        }
+        void SetFormat(bool value) { prefs.Gif = value; Accent(mp4, !value); Accent(gif, value); prefs.Save(); }
+        void PickFolder()
+        {
+            using (var dlg = new FolderBrowserDialog { Description = "Save Bean recordings in", SelectedPath = prefs.Folder })
+                if (dlg.ShowDialog(this) == DialogResult.OK) { prefs.Folder = dlg.SelectedPath; prefs.Save(); }
+        }
+        static Rectangle Area(Point a, Point b)
+        { return Rectangle.FromLTRB(Math.Min(a.X,b.X), Math.Min(a.Y,b.Y), Math.Max(a.X,b.X), Math.Max(a.Y,b.Y)); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.DrawImageUnscaled(desktop, 0, 0);
+            using (var shade = new SolidBrush(Color.FromArgb(104, 11, 20, 16))) e.Graphics.FillRectangle(shade, ClientRectangle);
+            if (!dragging) return;
+            var r = Area(anchor, current);
+            if (r.Width == 0 || r.Height == 0) return;
+            e.Graphics.DrawImage(desktop, r, r, GraphicsUnit.Pixel);
+            using (var pen = new Pen(Leaf, Px(2))) e.Graphics.DrawRectangle(pen, r);
+            string text = r.Width + " × " + r.Height;
+            var badge = new Rectangle(r.Left, r.Top >= Px(27) ? r.Top - Px(27) : r.Top, Px(122), Px(26));
+            using (var brush = new SolidBrush(Ink)) e.Graphics.FillRectangle(brush, badge);
+            TextRenderer.DrawText(e.Graphics, text, Font, badge, Leaf, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        }
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left) return;
+            anchor = current = e.Location; dragging = true; Capture = true; dock.Hide(); Invalidate();
+        }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (dragging) { current = new Point(Math.Max(0, Math.Min(ClientSize.Width, e.X)), Math.Max(0, Math.Min(ClientSize.Height, e.Y))); Invalidate(); }
+        }
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (e.Button != MouseButtons.Left || !dragging) return;
+            dragging = false; Capture = false;
+            var r = Area(anchor, new Point(Math.Max(0, Math.Min(ClientSize.Width, e.X)), Math.Max(0, Math.Min(ClientSize.Height, e.Y))));
+            if (r.Width < 16 || r.Height < 16) { dock.Show(); Invalidate(); return; }
+            r.Offset(Location); SelectArea(r);
+        }
+        internal void SelectArea(Rectangle r) { Selection = r; DialogResult = DialogResult.OK; Close(); }
+        protected override bool ProcessCmdKey(ref Message msg, Keys key)
+        {
+            if (key == Keys.Escape) { Close(); return true; }
+            if (key == Keys.G || key == Keys.M) { SetFormat(key == Keys.G); return true; }
+            if (key == (Keys.Control | Keys.A)) { SelectArea(Screen.FromPoint(Cursor.Position).Bounds); return true; }
+            return base.ProcessCmdKey(ref msg, key);
+        }
+        protected override void Dispose(bool disposing)
+        { if (disposing && desktop != null) desktop.Dispose(); base.Dispose(disposing); }
+    }
+}
