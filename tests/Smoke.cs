@@ -34,6 +34,13 @@ namespace Bean
     static class Smoke
     {
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wparam, IntPtr lparam);
+        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, Keys key);
+        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd, int id);
+        static bool EscapeAvailable(IntPtr hwnd)
+        {
+            if (!RegisterHotKey(hwnd, 99, 0, Keys.Escape)) return false;
+            UnregisterHotKey(hwnd, 99); return true;
+        }
         static IntPtr Coords(Point p) { return (IntPtr)((p.Y << 16) | (p.X & 65535)); }
         static void Click(RecordBar bar, string label)
         { bar.Controls.OfType<Button>().Single(b => b.Text == label).PerformClick(); }
@@ -44,14 +51,34 @@ namespace Bean
             using (var home = new Home(new Preferences { Folder = folder }))
             using (var driver = new Timer { Interval = 100 })
             {
-                int step = 0, count = Directory.GetFiles(folder, "Bean *").Length;
+                int step = -3, count = Directory.GetFiles(folder, "Bean *").Length;
                 var wall = Stopwatch.StartNew();
                 driver.Tick += delegate
                 {
                     if (wall.Elapsed.TotalSeconds > 12) throw new Exception("Launcher test timed out at step " + step);
                     var picker = Application.OpenForms.OfType<Picker>().FirstOrDefault();
                     var bar = Application.OpenForms.OfType<RecordBar>().FirstOrDefault();
-                    if (step == 0 && home.Visible)
+                    if (step == -3 && home.Visible)
+                    {
+                        if (!home.TopMost || !EscapeAvailable(home.Handle)) throw new Exception("Idle panel or Escape ownership is wrong.");
+                        step++;
+                        home.Controls.OfType<Button>().Single(b => b.Text == "Record").PerformClick();
+                    }
+                    else if (step == -2 && picker != null && picker.Visible)
+                    {
+                        Point a = picker.PointToClient(region.Location);
+                        SendMessage(picker.Handle, 0x201, (IntPtr)1, Coords(a));
+                        SendMessage(picker.Handle, 0x200, (IntPtr)1, Coords(new Point(a.X + 40, a.Y + 30)));
+                        if (!picker.Capture || EscapeAvailable(home.Handle)) throw new Exception("Marquee did not own Escape during drag.");
+                        step++; SendMessage(picker.Handle, 0x312, (IntPtr)27, IntPtr.Zero);
+                    }
+                    else if (step == -1 && home.Visible && picker == null)
+                    {
+                        if (!home.TopMost || !EscapeAvailable(home.Handle) || Directory.GetFiles(folder, "Bean *").Length != count)
+                            throw new Exception("Escape during drag failed to return to idle.");
+                        step++;
+                    }
+                    else if (step == 0 && home.Visible)
                     {
                         if (picker != null || bar != null) throw new Exception("Launch must be idle.");
                         if (!home.HotkeyAvailable) throw new Exception("Capture shortcut registration failed.");
@@ -64,11 +91,13 @@ namespace Bean
                     }
                     else if (step == 2 && bar != null && bar.Visible)
                     {
-                        step++; Click(bar, "Cancel");
+                        if (EscapeAvailable(home.Handle)) throw new Exception("Prepared area did not own Escape.");
+                        step++; SendMessage(bar.Handle, 0x312, (IntPtr)27, IntPtr.Zero);
                     }
                     else if (step == 3 && home.Visible && bar == null)
                     {
-                        if (Directory.GetFiles(folder, "Bean *").Length != count) throw new Exception("Cancel created a clip.");
+                        if (!home.TopMost || !EscapeAvailable(home.Handle) || Application.OpenForms.OfType<Outline>().Any(f => f.Visible) ||
+                            Directory.GetFiles(folder, "Bean *").Length != count) throw new Exception("Escape failed to clear the prepared area.");
                         step++; SendMessage(home.Handle, 0x312, (IntPtr)23, IntPtr.Zero);
                     }
                     else if (step == 5 && bar != null && bar.Visible)
@@ -77,6 +106,7 @@ namespace Bean
                     }
                     else if (step == 6 && bar != null && bar.Duration.TotalSeconds > 0.5)
                     {
+                        if (home.Visible || !EscapeAvailable(home.Handle)) throw new Exception("Recording did not release Escape or hide the idle panel.");
                         step++; Click(bar, "✓  Finish");
                     }
                     else if (step == 7 && home.Visible && bar == null)
@@ -89,7 +119,7 @@ namespace Bean
                 };
                 driver.Start(); Application.Run(home);
                 if (step != 8) throw new Exception("Launcher closed early.");
-                Console.WriteLine("Launcher, minimized shortcut, cancel, explicit start, and return after saving passed.");
+                Console.WriteLine("Floating panel, Escape during drag and after selection, restart, recording, and return after saving passed.");
             }
         }
         [STAThread] public static int Main(string[] args)

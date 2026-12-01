@@ -23,19 +23,18 @@ namespace Bean
         public Home(Preferences prefs)
         {
             this.prefs = prefs;
-            Text = "Bean"; StartPosition = FormStartPosition.CenterScreen;
+            Text = "Bean"; TopMost = true;
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
-            ClientSize = new Size(Px(410), Px(206));
-            Logo(this, Box(18, 18, 43, 43));
-            Caption(this, "Bean", Box(72, 10, 210, 34), 25, true);
-            Caption(this, "Local screen recorder", Box(73, 42, 290, 22), 14, false).ForeColor = Muted;
-            var select = ActionButton(this, "Select area", Box(20, 81, 150, 40), SelectRegion, "Select an area to record");
-            Accent(select, true);
-            shortcut = Caption(this, "Ctrl+Alt+B", Box(184, 80, 210, 42), 14, false);
-            message = Caption(this, "Ready", Box(20, 128, 373, 28), 13, false);
+            ClientSize = new Size(Px(372), Px(88));
+            Rectangle work = Screen.FromPoint(Cursor.Position).WorkingArea;
+            Location = new Point(Math.Max(work.Left, work.Right - Width - Px(16)), work.Top + Px(16));
+            var record = ActionButton(this, "Record", Box(10, 9, 105, 35), SelectRegion, "Choose an area to record (Ctrl+Alt+B)");
+            Accent(record, true);
+            shortcut = Caption(this, "Ctrl+Alt+B", Box(124, 8, 136, 36), 13, false);
+            ActionButton(this, "Open folder", Box(262, 9, 100, 35), OpenFolder, "Open recordings folder");
+            message = Caption(this, "Ready", Box(12, 49, 237, 30), 13, false);
             message.ForeColor = Leaf;
-            ActionButton(this, "Open folder", Box(20, 161, 116, 31), OpenFolder, "Open recordings folder");
-            play = ActionButton(this, "Play last clip", Box(144, 161, 125, 31),
+            play = ActionButton(this, "Play last clip", Box(262, 49, 100, 29),
                 delegate { if (lastFile != null) App.Open(lastFile); }, "Play this session’s latest recording");
             play.Visible = false;
         }
@@ -48,14 +47,14 @@ namespace Bean
         {
             base.OnHandleCreated(e);
             bool ok = RegisterHotKey(Handle, CaptureKey, 0x4003, Keys.B);
-            if (shortcut != null) shortcut.Text = ok ? "Ctrl+Alt+B" : "Ctrl+Alt+B is unavailable";
+            if (shortcut != null) shortcut.Text = ok ? "Ctrl+Alt+B" : "Shortcut unavailable";
             HotkeyAvailable = ok;
         }
         internal bool HotkeyAvailable { get; private set; }
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            shortcut.Text = HotkeyAvailable ? "Ctrl+Alt+B" : "Ctrl+Alt+B is unavailable";
+            shortcut.Text = HotkeyAvailable ? "Ctrl+Alt+B" : "Shortcut unavailable";
         }
         protected override void OnHandleDestroyed(EventArgs e)
         { UnregisterHotKey(Handle, CaptureKey); base.OnHandleDestroyed(e); }

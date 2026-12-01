@@ -1,6 +1,6 @@
 # Bean
 
-Bean is a small Windows screen recorder. Open Bean and leave it ready in the taskbar. Choose an area, arrange your screen, and press **Start** when you want the clip to begin. Click **Finish** to save the clip. The name is a playful nod to the Cantonese word for image.
+Bean is a small Windows screen recorder. Bean opens as a small, movable panel above your other windows. Choose an area, arrange your screen, and press **Start** when you want the clip to begin. Click **Finish** to save the clip. The name is a playful nod to the Cantonese word for image.
 
 **[Download Bean.exe for Windows x64](https://github.com/Uncleared/Bean/releases/latest/download/Bean.exe)** · [All releases](https://github.com/Uncleared/Bean/releases)
 
@@ -8,11 +8,11 @@ The download is a standalone executable for Windows 10 version 2004 or later and
 
 ## Record a clip
 
-1. Open **Bean.exe**. You can minimize the launcher and keep working.
-2. Click **Select area** or press **Ctrl+Alt+B** from another app while Bean is running.
+1. Open **Bean.exe**. The panel opens near the upper-right corner of your display. Drag its title bar to move it.
+2. Click **Record** or press **Ctrl+Alt+B** from another app while Bean is running.
 3. Choose **MP4** or **GIF**, then drag around the area you want. **Folder…** changes the destination (initially **Videos\Bean**).
-4. The outline and **Area ready** bar stay on your live desktop. Arrange your windows. Click **Start**, or press **Ctrl+Alt+B** again, to begin recording. **Cancel** returns to the launcher.
-5. Use **Pause**, **Resume**, and **✓ Finish** during recording. The launcher then offers **Play last clip**, **Open folder**, and **Select area**.
+4. The outline and **Area ready** bar stay on your live desktop. Arrange your windows. Click **Start**, or press **Ctrl+Alt+B** again, to begin recording. **Esc** clears the marquee and returns to the floating panel. Click **Record** or press **Ctrl+Alt+B** whenever you want to select again.
+5. Use **Pause**, **Resume**, and **✓ Finish** during recording. The launcher then offers **Play last clip**, **Open folder**, and **Record**.
 
 | Action | Shortcut |
 | --- | --- |
@@ -20,15 +20,15 @@ The download is a standalone executable for Windows 10 version 2004 or later and
 | Choose MP4 or GIF in the picker | M or G |
 | Select the display under the pointer | Ctrl+A in the picker |
 | Start recording the selected area | Ctrl+Alt+B globally, or Enter on the ready bar |
-| Cancel picking or cancel the ready area | Esc with the picker or ready bar focused |
+| Cancel picking or cancel the ready area | Esc, including while working in another app when Windows grants the shortcut |
 | Pause or resume during recording | Ctrl+Shift+Space |
 | Finish and save during recording | Ctrl+Shift+Enter |
 
-Minimize Bean to keep its global shortcut available. Close the launcher to quit. Opening Bean again brings the existing window back. If another app owns Ctrl+Alt+B, the launcher shows that the shortcut is unavailable and the buttons remain available.
+Bean releases Esc as soon as you cancel or start recording. Close the launcher to quit. Opening Bean again brings the existing window back. If another app owns Ctrl+Alt+B, the launcher shows that the shortcut is unavailable and the buttons remain available.
 
 ## Windows download notice
 
-Bean 1.1 is unsigned. Windows SmartScreen may show **Windows protected your PC** and **Unknown publisher** for the GitHub download. The release includes a SHA-256 checksum for verifying the downloaded bytes. A publicly trusted code-signing identity would let Windows display a verified publisher. Freshly signed releases can still show a reputation warning. [Microsoft’s SmartScreen guidance](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation)
+Bean is unsigned. Windows SmartScreen may show **Windows protected your PC** and **Unknown publisher** for the GitHub download. The release includes a SHA-256 checksum for verifying the downloaded bytes. A publicly trusted code-signing identity would let Windows display a verified publisher. Freshly signed releases can still show a reputation warning. [Microsoft’s SmartScreen guidance](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation)
 
 ## Output
 

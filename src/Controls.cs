@@ -23,7 +23,7 @@ namespace Bean
         }
     }
 
-    sealed class RecordBar : BeanForm
+    sealed class RecordBar : MarqueeForm
     {
         [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, Keys key);
         [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr window, int id);
@@ -91,6 +91,7 @@ namespace Bean
         internal async void StartWhenReady()
         {
             if (started || !Visible || IsDisposed) return;
+            ReleaseEscape();
             started = true;
             Text = "Bean recording";
             status.Text = prefs.Gif ? "REC  ·  GIF" : "REC  ·  MP4";
@@ -149,7 +150,11 @@ namespace Bean
         { if (started && !complete) { e.Cancel = true; End(false); } base.OnFormClosing(e); }
         protected override void WndProc(ref Message m)
         {
-            if (m.Msg == 0x312) { if (m.WParam.ToInt32() == 1) End(false); else Toggle(); }
+            if (started && m.Msg == 0x312)
+            {
+                if (m.WParam.ToInt32() == 1) End(false);
+                else if (m.WParam.ToInt32() == 2) Toggle();
+            }
             base.WndProc(ref m);
         }
         protected override void OnHandleDestroyed(EventArgs e)

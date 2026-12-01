@@ -117,7 +117,46 @@ namespace Bean
         { if (disposing) tips.Dispose(); base.Dispose(disposing); }
     }
 
-    sealed class Picker : BeanForm
+    // Own bare Escape only for the lifetime of a pending area selection.
+    class MarqueeForm : BeanForm
+    {
+        const int EscapeHotkey = 27;
+        [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, Keys key);
+        [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr window, int id);
+        bool ownsEscape;
+
+        protected void WatchEscape()
+        {
+            if (!ownsEscape) ownsEscape = RegisterHotKey(Handle, EscapeHotkey, 0x4000, Keys.Escape);
+        }
+        protected void ReleaseEscape()
+        {
+            if (!ownsEscape) return;
+            UnregisterHotKey(Handle, EscapeHotkey);
+            ownsEscape = false;
+        }
+        protected override void OnShown(EventArgs e)
+        {
+            WatchEscape();
+            base.OnShown(e);
+        }
+        protected override void OnHandleDestroyed(EventArgs e)
+        {
+            ReleaseEscape();
+            base.OnHandleDestroyed(e);
+        }
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x312 && m.WParam.ToInt32() == EscapeHotkey)
+            {
+                if (ownsEscape && Enabled && Visible) Close();
+                return;
+            }
+            base.WndProc(ref m);
+        }
+    }
+
+    sealed class Picker : MarqueeForm
     {
         readonly Preferences prefs;
         readonly Bitmap desktop;
@@ -149,8 +188,13 @@ namespace Bean
         void SetFormat(bool value) { prefs.Gif = value; Accent(mp4, !value); Accent(gif, value); prefs.Save(); }
         void PickFolder()
         {
-            using (var dlg = new FolderBrowserDialog { Description = "Save Bean recordings in", SelectedPath = prefs.Folder })
-                if (dlg.ShowDialog(this) == DialogResult.OK) { prefs.Folder = dlg.SelectedPath; prefs.Save(); }
+            ReleaseEscape();
+            try
+            {
+                using (var dlg = new FolderBrowserDialog { Description = "Save Bean recordings in", SelectedPath = prefs.Folder })
+                    if (dlg.ShowDialog(this) == DialogResult.OK) { prefs.Folder = dlg.SelectedPath; prefs.Save(); }
+            }
+            finally { WatchEscape(); }
         }
         static Rectangle Area(Point a, Point b)
         { return Rectangle.FromLTRB(Math.Min(a.X,b.X), Math.Min(a.Y,b.Y), Math.Max(a.X,b.X), Math.Max(a.Y,b.Y)); }
