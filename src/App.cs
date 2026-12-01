@@ -16,21 +16,22 @@ namespace Bean
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             try
             {
-                var prefs = new Preferences();
-                while (true)
+                bool first;
+                using (var activation = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset,
+                    @"Local\Bean.ScreenRecorder.Activate.1", out first))
                 {
-                    Rectangle region;
-                    using (var picker = new Picker(prefs))
+                    if (!first) { activation.Set(); return; }
+                    using (var home = new Home(new Preferences()))
                     {
-                        if (picker.ShowDialog() != DialogResult.OK) return;
-                        region = picker.Selection;
-                    }
-                    using (var bar = new RecordBar(region, prefs))
-                    {
-                        bar.ShowDialog();
-                        if (bar.Saved == null) return;
-                        using (var receipt = new Receipt(bar.Saved, bar.Duration, bar.LowSpace))
-                            if (receipt.ShowDialog() != DialogResult.Retry) return;
+                        // Create the UI handle before another launch can wake this instance.
+                        IntPtr handle = home.Handle;
+                        var listener = System.Threading.ThreadPool.RegisterWaitForSingleObject(activation, delegate
+                        {
+                            try { home.BeginInvoke((Action)home.BringBack); }
+                            catch (InvalidOperationException) { }
+                        }, null, -1, false);
+                        try { Application.Run(home); }
+                        finally { listener.Unregister(null); }
                     }
                 }
             }
@@ -95,6 +96,8 @@ namespace Bean
             if (!String.IsNullOrEmpty(hint)) tips.SetToolTip(button, hint);
             return button;
         }
+        protected void SetHint(Button button, string text)
+        { button.AccessibleName = text; tips.SetToolTip(button, text); }
         protected Label Caption(Control parent, string label, Rectangle bounds, int fontSize, bool bold)
         {
             var c = new Label { Text = label, Bounds = bounds, Font = Typeface(fontSize, bold),
@@ -136,7 +139,7 @@ namespace Bean
             Controls.Add(dock);
             Logo(dock, Box(12, 13, 38, 38));
             Caption(dock, "Bean", Box(58, 6, 150, 29), 22, true);
-            Caption(dock, "Drag an area to record", Box(59, 34, 168, 22), 13, false).ForeColor = Muted;
+            Caption(dock, "Drag to select an area", Box(59, 34, 168, 22), 13, false).ForeColor = Muted;
             mp4 = ActionButton(dock, "MP4", Box(228, 14, 63, 36), delegate { SetFormat(false); }, "MP4 video (M)");
             gif = ActionButton(dock, "GIF", Box(294, 14, 57, 36), delegate { SetFormat(true); }, "Animated GIF (G)");
             ActionButton(dock, "Folder…", Box(368, 14, 89, 36), PickFolder, "Choose where to save recordings");

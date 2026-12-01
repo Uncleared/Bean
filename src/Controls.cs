@@ -37,27 +37,34 @@ namespace Bean
         readonly Outline border;
         readonly NotifyIcon tray;
         readonly ContextMenuStrip menu;
-        bool ending, complete, drop;
+        bool started, ending, complete, drop;
         public string Saved { get; private set; }
         public TimeSpan Duration { get { return recording.Elapsed; } }
         public bool LowSpace { get { return recording.LowSpace; } }
         public RecordBar(Rectangle region, Preferences prefs)
         {
             this.region = region; this.prefs = prefs;
-            Text = "Bean recording"; TopMost = true; ClientSize = new Size(Px(384), Px(58));
+            Text = "Bean • Area ready"; TopMost = true; ClientSize = new Size(Px(384), Px(58));
             var work = Screen.FromRectangle(region).WorkingArea;
             int x = Math.Max(work.Left, Math.Min(work.Right - Width, region.Left));
             int below = region.Bottom + Px(6), above = region.Top - Height - Px(6);
             int y = below + Height <= work.Bottom ? below : above >= work.Top ? above : work.Top + Px(10);
             Location = new Point(x, y);
             Logo(this, Box(10, 12, 33, 33));
-            status = Caption(this, prefs.Gif ? "REC  ·  GIF" : "REC  ·  MP4", Box(54, 4, 111, 24), 12, true);
+            status = Caption(this, "AREA READY", Box(54, 4, 111, 24), 12, true);
             status.ForeColor = Leaf;
             timerText = Caption(this, "00:00", Box(53, 23, 114, 30), 19, true);
-            pause = ActionButton(this, "Pause", Box(161, 11, 74, 36), Toggle, "Pause or resume (Ctrl+Shift+Space)");
-            finish = ActionButton(this, "✓  Finish", Box(239, 11, 88, 36), delegate { End(false); }, "Finish and save (Ctrl+Shift+Enter)");
-            Accent(finish, true);
+            pause = ActionButton(this, "Start", Box(161, 11, 74, 36), delegate
+            {
+                if (started) Toggle(); else StartWhenReady();
+            }, "Start recording");
+            Accent(pause, true);
+            finish = ActionButton(this, "Cancel", Box(239, 11, 88, 36), delegate
+            {
+                if (started) End(false); else Close();
+            }, "Cancel selected area");
             discard = ActionButton(this, "×", Box(337, 11, 35, 36), AskDiscard, "Discard this recording");
+            discard.Visible = false;
             border = new Outline(region);
             menu = new ContextMenuStrip();
             menu.Items.Add("Pause / Resume", null, delegate { Toggle(); });
@@ -69,14 +76,31 @@ namespace Bean
         }
         internal static string Clock(TimeSpan t)
         { return t.TotalHours >= 1 ? ((long)t.TotalHours) + ":" + t.ToString(@"mm\:ss") : t.ToString(@"mm\:ss"); }
-        protected override async void OnShown(EventArgs e)
+        protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
+            border.Show(this);
+            Activate();
+        }
+        protected override bool ProcessCmdKey(ref Message m, Keys key)
+        {
+            if (!started && key == Keys.Escape) { Close(); return true; }
+            if (!started && key == Keys.Enter) { StartWhenReady(); return true; }
+            return base.ProcessCmdKey(ref m, key);
+        }
+        internal async void StartWhenReady()
+        {
+            if (started || !Visible || IsDisposed) return;
+            started = true;
+            Text = "Bean recording";
+            status.Text = prefs.Gif ? "REC  ·  GIF" : "REC  ·  MP4";
+            pause.Text = "Pause"; SetHint(pause, "Pause or resume (Ctrl+Shift+Space)"); Accent(pause, false);
+            finish.Text = "✓  Finish"; SetHint(finish, "Finish and save (Ctrl+Shift+Enter)"); Accent(finish, true);
+            discard.Visible = true;
             tray.Visible = true;
             bool excluded = SetWindowDisplayAffinity(Handle, 0x11);
             RegisterHotKey(Handle, 1, 0x4006, Keys.Enter);
             RegisterHotKey(Handle, 2, 0x4006, Keys.Space);
-            border.Show(this);
             if (!excluded && Bounds.IntersectsWith(region))
             {
                 WindowState = FormWindowState.Minimized;
@@ -122,7 +146,7 @@ namespace Bean
             menu.Enabled = false; recording.Stop();
         }
         protected override void OnFormClosing(FormClosingEventArgs e)
-        { if (!complete) { e.Cancel = true; End(false); } base.OnFormClosing(e); }
+        { if (started && !complete) { e.Cancel = true; End(false); } base.OnFormClosing(e); }
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == 0x312) { if (m.WParam.ToInt32() == 1) End(false); else Toggle(); }
@@ -135,28 +159,5 @@ namespace Bean
             if (disposing) { timer.Dispose(); tray.Dispose(); menu.Dispose(); border.Dispose(); }
             base.Dispose(disposing);
         }
-    }
-
-    sealed class Receipt : BeanForm
-    {
-        public Receipt(string path, TimeSpan duration, bool lowSpace)
-        {
-            StartPosition = FormStartPosition.CenterScreen;
-            Text = "Bean • Recording saved"; ClientSize = new Size(Px(442), Px(202));
-            Logo(this, Box(17, 16, 43, 43));
-            Caption(this, lowSpace ? "Saved • disk almost full" : "Recording saved", Box(73, 12, 310, 32), 22, true);
-            string size = new FileInfo(path).Length < 1048576
-                ? Math.Ceiling(new FileInfo(path).Length / 1024.0) + " KB" : (new FileInfo(path).Length / 1048576.0).ToString("0.0") + " MB";
-            Caption(this, Path.GetExtension(path).TrimStart('.').ToUpperInvariant() + "   ·   " + RecordBar.Clock(duration) + "   ·   " + size,
-                Box(74, 44, 288, 22), 13, false).ForeColor = Leaf;
-            Caption(this, Path.GetFileName(path), Box(20, 78, 404, 28), 15, true);
-            Caption(this, Path.GetDirectoryName(path), Box(20, 104, 404, 23), 13, false).ForeColor = Muted;
-            Accent(ActionButton(this, "Play clip", Box(20, 146, 104, 36), delegate { App.Open(path); }, "Open the saved recording"), true);
-            ActionButton(this, "Open folder", Box(130, 146, 119, 36), delegate { App.Open(Path.GetDirectoryName(path)); }, "Open the recording folder");
-            ActionButton(this, "Record again", Box(276, 146, 146, 36), delegate { DialogResult = DialogResult.Retry; Close(); }, "Select a new area");
-            ActionButton(this, "×", Box(392, 15, 30, 30), Close, "Close Bean");
-        }
-        protected override bool ProcessCmdKey(ref Message msg, Keys key)
-        { if (key == Keys.Escape) { Close(); return true; } return base.ProcessCmdKey(ref msg, key); }
     }
 }

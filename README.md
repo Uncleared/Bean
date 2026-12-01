@@ -1,6 +1,6 @@
 # Bean
 
-Bean is a small Windows screen recorder. Open it, drag a rectangle around what you want to show, and release to start recording. Click **Finish** to save the clip. The name is a playful nod to the Cantonese word for image.
+Bean is a small Windows screen recorder. Open Bean and leave it ready in the taskbar. Choose an area, arrange your screen, and press **Start** when you want the clip to begin. Click **Finish** to save the clip. The name is a playful nod to the Cantonese word for image.
 
 **[Download Bean.exe for Windows x64](https://github.com/Uncleared/Bean/releases/latest/download/Bean.exe)** · [All releases](https://github.com/Uncleared/Bean/releases)
 
@@ -8,21 +8,27 @@ The download is a standalone executable for Windows 10 version 2004 or later and
 
 ## Record a clip
 
-1. Open **Bean.exe**. The selection bar shows the current output format.
-2. Choose **MP4** or **GIF**. **Folder…** changes the save destination, which defaults to **Videos\Bean**. Bean remembers both choices.
-3. Drag across the area you want. Release the mouse button to start. A thin green outline marks the recording.
-4. Use **Pause** and **Resume** as needed. **✓ Finish** saves the clip. The **×** asks before discarding it.
-5. Choose **Play clip**, **Open folder**, or **Record again**.
+1. Open **Bean.exe**. You can minimize the launcher and keep working.
+2. Click **Select area** or press **Ctrl+Alt+B** from another app while Bean is running.
+3. Choose **MP4** or **GIF**, then drag around the area you want. **Folder…** changes the destination (initially **Videos\Bean**).
+4. The outline and **Area ready** bar stay on your live desktop. Arrange your windows. Click **Start**, or press **Ctrl+Alt+B** again, to begin recording. **Cancel** returns to the launcher.
+5. Use **Pause**, **Resume**, and **✓ Finish** during recording. The launcher then offers **Play last clip**, **Open folder**, and **Select area**.
 
-| Control | Shortcut |
+| Action | Shortcut |
 | --- | --- |
-| Choose MP4 or GIF while selecting | M or G |
-| Record the display under the pointer | Ctrl+A while selecting |
-| Cancel the selection | Esc |
+| Select an area from the launcher or another app | Ctrl+Alt+B |
+| Choose MP4 or GIF in the picker | M or G |
+| Select the display under the pointer | Ctrl+A in the picker |
+| Start recording the selected area | Ctrl+Alt+B globally, or Enter on the ready bar |
+| Cancel picking or cancel the ready area | Esc with the picker or ready bar focused |
 | Pause or resume during recording | Ctrl+Shift+Space |
 | Finish and save during recording | Ctrl+Shift+Enter |
 
-The recording shortcuts work while another app has focus if Windows can register them. The Bean icon in the notification area also provides pause, finish, and discard controls.
+Minimize Bean to keep its global shortcut available. Close the launcher to quit. Opening Bean again brings the existing window back. If another app owns Ctrl+Alt+B, the launcher shows that the shortcut is unavailable and the buttons remain available.
+
+## Windows download notice
+
+Bean 1.1 is unsigned. Windows SmartScreen may show **Windows protected your PC** and **Unknown publisher** for the GitHub download. The release includes a SHA-256 checksum for verifying the downloaded bytes. A publicly trusted code-signing identity would let Windows display a verified publisher. Freshly signed releases can still show a reputation warning. [Microsoft’s SmartScreen guidance](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation)
 
 ## Output
 
@@ -42,4 +48,4 @@ Run the following from the project directory in PowerShell on 64-bit Windows. Th
 .\tests\smoke.ps1
 ```
 
-The smoke test briefly opens a moving red-and-blue test window, selects a region by dragging, pauses, resumes, and saves both formats under `test-output`. Use `.\tests\smoke.ps1 -Long` to extend the MP4 test past one minute.
+The smoke test briefly opens a moving red-and-blue test window, checks the idle launcher and capture shortcut, cancels a prepared area, then starts, pauses, resumes, and saves both formats under `test-output`. Use `.\tests\smoke.ps1 -Long` to extend the MP4 test past one minute.

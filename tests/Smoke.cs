@@ -37,6 +37,61 @@ namespace Bean
         static IntPtr Coords(Point p) { return (IntPtr)((p.Y << 16) | (p.X & 65535)); }
         static void Click(RecordBar bar, string label)
         { bar.Controls.OfType<Button>().Single(b => b.Text == label).PerformClick(); }
+        // Deliver the registered shortcut message while the main window is minimized,
+        // including while the picker and ready bar have their own modal message loops.
+        static void CheckLauncher(string folder, Rectangle region)
+        {
+            using (var home = new Home(new Preferences { Folder = folder }))
+            using (var driver = new Timer { Interval = 100 })
+            {
+                int step = 0, count = Directory.GetFiles(folder, "Bean *").Length;
+                var wall = Stopwatch.StartNew();
+                driver.Tick += delegate
+                {
+                    if (wall.Elapsed.TotalSeconds > 12) throw new Exception("Launcher test timed out at step " + step);
+                    var picker = Application.OpenForms.OfType<Picker>().FirstOrDefault();
+                    var bar = Application.OpenForms.OfType<RecordBar>().FirstOrDefault();
+                    if (step == 0 && home.Visible)
+                    {
+                        if (picker != null || bar != null) throw new Exception("Launch must be idle.");
+                        if (!home.HotkeyAvailable) throw new Exception("Capture shortcut registration failed.");
+                        home.WindowState = FormWindowState.Minimized; step++;
+                        SendMessage(home.Handle, 0x312, (IntPtr)23, IntPtr.Zero);
+                    }
+                    else if ((step == 1 || step == 4) && picker != null && picker.Visible)
+                    {
+                        step++; picker.SelectArea(region);
+                    }
+                    else if (step == 2 && bar != null && bar.Visible)
+                    {
+                        step++; Click(bar, "Cancel");
+                    }
+                    else if (step == 3 && home.Visible && bar == null)
+                    {
+                        if (Directory.GetFiles(folder, "Bean *").Length != count) throw new Exception("Cancel created a clip.");
+                        step++; SendMessage(home.Handle, 0x312, (IntPtr)23, IntPtr.Zero);
+                    }
+                    else if (step == 5 && bar != null && bar.Visible)
+                    {
+                        step++; SendMessage(home.Handle, 0x312, (IntPtr)23, IntPtr.Zero);
+                    }
+                    else if (step == 6 && bar != null && bar.Duration.TotalSeconds > 0.5)
+                    {
+                        step++; Click(bar, "✓  Finish");
+                    }
+                    else if (step == 7 && home.Visible && bar == null)
+                    {
+                        if (Directory.GetFiles(folder, "Bean *.mp4").Length == 0 ||
+                            !home.Controls.OfType<Button>().Any(b => b.Visible && b.Text == "Play last clip"))
+                            throw new Exception("Saved clip did not return to launcher.");
+                        driver.Stop(); step++; home.Close();
+                    }
+                };
+                driver.Start(); Application.Run(home);
+                if (step != 8) throw new Exception("Launcher closed early.");
+                Console.WriteLine("Launcher, minimized shortcut, cancel, explicit start, and return after saving passed.");
+            }
+        }
         [STAThread] public static int Main(string[] args)
         {
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
@@ -48,6 +103,7 @@ namespace Bean
                 {
                     pattern.Show(); pattern.Refresh();
                     var region = new Rectangle(pattern.Left + 16, pattern.Top + 16, 288, 160);
+                    CheckLauncher(args[0], region);
                     foreach (bool gif in new bool[] { false, true })
                     {
                         int extraMs = args.Length > 1 && !gif ? 65000 : 0;
@@ -71,10 +127,17 @@ namespace Bean
                         using (var bar = new RecordBar(region, prefs))
                         using (var drive = new Timer { Interval = 100 })
                         {
-                            var wall = Stopwatch.StartNew(); int step = 0;
+                            int countBefore = Directory.GetFiles(args[0], "Bean *").Length;
+                            var wall = Stopwatch.StartNew(); int step = -1;
                             drive.Tick += delegate
                             {
-                                if (step == 0 && wall.ElapsedMilliseconds > 950) { Click(bar, "Pause"); step++; }
+                                if (step == -1 && wall.ElapsedMilliseconds > 600)
+                                {
+                                    if (bar.Duration != TimeSpan.Zero || Directory.GetFiles(args[0], "Bean *").Length != countBefore)
+                                        throw new Exception("Recording started before confirmation.");
+                                    Click(bar, "Start"); wall.Restart(); step++;
+                                }
+                                else if (step == 0 && wall.ElapsedMilliseconds > 950) { Click(bar, "Pause"); step++; }
                                 else if (step == 1 && wall.ElapsedMilliseconds > 2050) { Click(bar, "Resume"); step++; }
                                 else if (step == 2 && wall.ElapsedMilliseconds > 3200 + extraMs) { Click(bar, "✓  Finish"); step++; }
                             };
