@@ -169,6 +169,16 @@ namespace Bean
                 }
             }
         }
+        static RadioButton FormatOption(Control parent, string name)
+        {
+            if (parent is RadioButton && parent.AccessibleName == name) return (RadioButton)parent;
+            foreach (Control child in parent.Controls)
+            {
+                var found = FormatOption(child, name);
+                if (found != null) return found;
+            }
+            return null;
+        }
         static void CheckQuickCapture(string folder, Rectangle region)
         {
             var prefs = new Preferences(Path.Combine(folder, "new-user.txt")) { Folder = folder };
@@ -184,15 +194,22 @@ namespace Bean
                     var bar = Application.OpenForms.OfType<RecordBar>().FirstOrDefault();
                     if (step == 0 && picker != null && picker.Visible)
                     {
+                        FormatOption(picker, "GIF").PerformClick();
                         step++; SendMessage(picker.Handle, 0x312, (IntPtr)27, IntPtr.Zero);
                     }
                     else if (step == 1 && home.Visible && picker == null)
                     {
                         if (Directory.GetFiles(folder, "Bean *").Length != count) throw new Exception("Escape created a file.");
+                        if (!FormatOption(home, "GIF").Checked || !FormatOption(home, "GIF").Text.Contains("✓"))
+                            throw new Exception("Panel did not show the selected GIF.");
+                        FormatOption(home, "MP4").PerformClick();
+                        if (new Preferences(Path.Combine(folder, "new-user.txt")).Gif) throw new Exception("MP4 selection was not saved.");
                         step++; home.BringBack();
                     }
                     else if (step == 2 && picker != null && picker.Visible)
                     {
+                        if (!FormatOption(picker, "MP4").Checked) throw new Exception("Picker did not use the panel selection.");
+                        FormatOption(picker, "GIF").PerformClick();
                         Point a = picker.PointToClient(region.Location), b = new Point(a.X + region.Width, a.Y + region.Height);
                         step++;
                         SendMessage(picker.Handle, 0x201, (IntPtr)1, Coords(a));
@@ -205,7 +222,7 @@ namespace Bean
                     }
                     else if (step == 4 && home.Visible && bar == null)
                     {
-                        if (Directory.GetFiles(folder, "Bean *.mp4").Length != count + 1 || !EscapeAvailable(home.Handle))
+                        if (Directory.GetFiles(folder, "Bean *.gif").Length != count + 1 || !EscapeAvailable(home.Handle))
                             throw new Exception("Escape failed to save quick capture.");
                         driver.Stop(); step++; home.Close();
                     }
@@ -233,7 +250,7 @@ namespace Bean
                     foreach (bool gif in new bool[] { false, true })
                     {
                         int extraMs = args.Length > 1 && !gif ? 65000 : 0;
-                        var prefs = new Preferences { Folder = args[0], Gif = gif, QuickCapture = false, VideoQuality = Quality.Small, GifQuality = Quality.High };
+                        var prefs = new Preferences(Path.Combine(args[0], "ready-preferences.txt")) { Folder = args[0], Gif = !gif, QuickCapture = false, VideoQuality = Quality.Small, GifQuality = Quality.High };
                         using (var picker = new Picker(prefs))
                         {
                             picker.Shown += delegate
@@ -261,6 +278,7 @@ namespace Bean
                                 {
                                     if (bar.Duration != TimeSpan.Zero || Directory.GetFiles(args[0], "Bean *").Length != countBefore)
                                         throw new Exception("Recording started before confirmation.");
+                                    FormatOption(bar, gif ? "GIF" : "MP4").PerformClick();
                                     Click(bar, "Start"); wall.Restart(); step++;
                                 }
                                 else if (step == 0 && wall.ElapsedMilliseconds > 950) { Click(bar, "Pause"); step++; }
@@ -270,6 +288,7 @@ namespace Bean
                             drive.Start(); bar.ShowDialog(); drive.Stop();
                             if (bar.Saved == null || !File.Exists(bar.Saved) || step != 3) throw new Exception("Save failed.");
                             if (bar.Duration.TotalSeconds < 1.2 + extraMs / 1000 || bar.Duration.TotalSeconds > 2.8 + extraMs / 1000) throw new Exception("Pause timing failed.");
+                            if (Path.GetExtension(bar.Saved) != (gif ? ".gif" : ".mp4")) throw new Exception("Ready switch format mismatch.");
                             Console.WriteLine(bar.Saved + " - active seconds " + bar.Duration.TotalSeconds.ToString("0.00"));
                         }
                     }

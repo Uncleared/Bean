@@ -17,6 +17,7 @@ namespace Bean
         readonly Preferences prefs;
         readonly Label shortcut, message;
         readonly Button play;
+        readonly FormatSwitch format;
         Form current;
         RecordBar bar;
         string lastFile;
@@ -27,20 +28,23 @@ namespace Bean
             this.prefs = prefs;
             Text = "Bean"; TopMost = true;
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
-            ClientSize = new Size(Px(372), Px(88));
+            ClientSize = new Size(Px(372), Px(129));
             Rectangle work = Screen.FromPoint(Cursor.Position).WorkingArea;
             Location = new Point(Math.Max(work.Left, work.Right - Width - Px(16)), work.Top + Px(16));
             var record = ActionButton(this, "Record", Box(10, 9, 105, 35), SelectRegion, "Choose an area to record");
             Accent(record, true);
             shortcut = Caption(this, "Ctrl+Alt+B", Box(124, 8, 136, 36), 13, false);
             ActionButton(this, "Open folder", Box(262, 9, 100, 35), OpenFolder, "Open recordings folder");
-            ActionButton(this, "Settings", Box(10, 49, 105, 29), delegate
+            Caption(this, "Format", Box(12, 49, 100, 32), 14, true);
+            format = new FormatSwitch(prefs, Box(124, 49, 238, 32));
+            Controls.Add(format);
+            ActionButton(this, "Settings", Box(10, 90, 105, 29), delegate
             {
                 using (var settings = new Settings(prefs)) settings.ShowDialog(this);
             }, "Quality and startup settings");
-            message = Caption(this, "Ready", Box(124, 49, 134, 30), 13, false);
+            message = Caption(this, "Ready", Box(124, 90, 134, 30), 13, false);
             message.ForeColor = Leaf;
-            play = ActionButton(this, "Play last clip", Box(262, 49, 100, 29),
+            play = ActionButton(this, "Play last clip", Box(262, 90, 100, 29),
                 delegate { if (lastFile != null) App.Open(lastFile); }, "Play this session’s latest recording");
             play.Visible = false;
         }
@@ -118,6 +122,7 @@ namespace Bean
             finally
             {
                 current = null; bar = null; selecting = false;
+                format.RefreshSelection();
                 WindowState = FormWindowState.Normal; Show(); Activate();
             }
         }

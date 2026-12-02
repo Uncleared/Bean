@@ -136,6 +136,40 @@ namespace Bean
         { if (disposing) tips.Dispose(); base.Dispose(disposing); }
     }
 
+    sealed class FormatSwitch : Panel
+    {
+        readonly Preferences prefs;
+        readonly RadioButton mp4, gif;
+
+        public FormatSwitch(Preferences prefs, Rectangle bounds)
+        {
+            this.prefs = prefs; Bounds = bounds; AccessibleName = "Recording format";
+            mp4 = Option("MP4", false, 0, Width / 2 - 1);
+            gif = Option("GIF", true, Width / 2 + 1, Width - Width / 2 - 1);
+            RefreshSelection();
+        }
+        RadioButton Option(string label, bool isGif, int left, int width)
+        {
+            var option = new RadioButton { Appearance = Appearance.Button, FlatStyle = FlatStyle.Flat,
+                AccessibleName = label, Text = label, TextAlign = ContentAlignment.MiddleCenter,
+                Bounds = new Rectangle(left, 0, width, Height), BackColor = BeanForm.Soft,
+                ForeColor = BeanForm.Paper, Cursor = Cursors.Hand, UseVisualStyleBackColor = false };
+            option.FlatAppearance.BorderSize = 0;
+            option.FlatAppearance.CheckedBackColor = BeanForm.Leaf;
+            option.CheckedChanged += delegate
+            {
+                bool active = option.Checked;
+                option.Text = active ? "✓ " + label : label;
+                option.BackColor = active ? BeanForm.Leaf : BeanForm.Soft;
+                option.ForeColor = active ? BeanForm.Ink : BeanForm.Paper;
+                if (active && prefs.Gif != isGif) { prefs.Gif = isGif; prefs.Save(); }
+            };
+            Controls.Add(option); return option;
+        }
+        public void SelectGif(bool value) { (value ? gif : mp4).Checked = true; }
+        public void RefreshSelection() { SelectGif(prefs.Gif); }
+    }
+
     // The picker and quick capture temporarily own Escape.
     class MarqueeForm : BeanForm
     {
@@ -181,7 +215,7 @@ namespace Bean
         readonly Bitmap desktop;
         readonly Panel dock;
         readonly Label instruction;
-        readonly Button mp4, gif;
+        readonly FormatSwitch format;
         Point anchor, current;
         bool dragging;
         public Rectangle Selection { get; private set; }
@@ -200,14 +234,13 @@ namespace Bean
             Caption(dock, "Bean", Box(58, 6, 150, 29), 22, true);
             instruction = Caption(dock, "", Box(59, 34, 168, 22), 13, false);
             instruction.ForeColor = Muted; UpdateInstruction();
-            mp4 = ActionButton(dock, "MP4", Box(228, 14, 63, 36), delegate { SetFormat(false); }, "MP4 video (M)");
-            gif = ActionButton(dock, "GIF", Box(294, 14, 57, 36), delegate { SetFormat(true); }, "Animated GIF (G)");
+            Caption(dock, "Format", Box(228, 0, 128, 23), 12, true);
+            format = new FormatSwitch(prefs, Box(228, 24, 131, 32));
+            dock.Controls.Add(format);
             ActionButton(dock, "Folder…", Box(368, 14, 89, 36), PickFolder, "Choose where to save recordings");
             ActionButton(dock, "Settings", Box(465, 14, 89, 36), ShowSettings, "Quality and startup settings");
             ActionButton(dock, "×", Box(566, 14, 40, 36), Close, "Cancel selection (Esc)");
-            Accent(mp4, !prefs.Gif); Accent(gif, prefs.Gif);
         }
-        void SetFormat(bool value) { prefs.Gif = value; Accent(mp4, !value); Accent(gif, value); prefs.Save(); }
         void UpdateInstruction()
         { instruction.Text = prefs.QuickCapture ? "Drag to record · Esc cancels" : "Drag to select an area"; }
         void ShowSettings()
@@ -266,7 +299,7 @@ namespace Bean
         protected override bool ProcessCmdKey(ref Message msg, Keys key)
         {
             if (key == Keys.Escape) { Close(); return true; }
-            if (key == Keys.G || key == Keys.M) { SetFormat(key == Keys.G); return true; }
+            if (key == Keys.G || key == Keys.M) { format.SelectGif(key == Keys.G); return true; }
             if (key == (Keys.Control | Keys.A)) { SelectArea(Screen.FromPoint(Cursor.Position).Bounds); return true; }
             return base.ProcessCmdKey(ref msg, key);
         }

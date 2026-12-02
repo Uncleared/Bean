@@ -33,6 +33,7 @@ namespace Bean
         readonly Preferences prefs;
         readonly Label status, timerText;
         readonly Button pause, finish, discard;
+        readonly Panel readyFormat;
         readonly Timer timer = new Timer { Interval = 150 };
         readonly Outline border;
         readonly NotifyIcon tray;
@@ -64,6 +65,10 @@ namespace Bean
                 if (started) End(false); else Close();
             }, "Cancel selected area");
             discard = ActionButton(this, "×", Box(337, 11, 35, 36), AskDiscard, "Discard this recording");
+            readyFormat = new Panel { Bounds = Box(0, 0, 155, 58), BackColor = Ink };
+            Caption(readyFormat, "Format", Box(10, 0, 135, 20), 12, true);
+            readyFormat.Controls.Add(new FormatSwitch(prefs, Box(10, 21, 141, 30)));
+            Controls.Add(readyFormat); readyFormat.BringToFront();
             discard.Visible = false;
             border = new Outline(region);
             menu = new ContextMenuStrip();
@@ -93,7 +98,7 @@ namespace Bean
         {
             if (started || !Visible || IsDisposed) return;
             if (!prefs.QuickCapture) ReleaseEscape();
-            started = true;
+            started = true; readyFormat.Hide();
             Text = "Bean recording";
             status.Text = prefs.Gif ? "REC  ·  GIF" : "REC  ·  MP4";
             pause.Text = "Pause"; SetHint(pause, "Pause or resume (Ctrl+Shift+Space)"); Accent(pause, false);
@@ -127,7 +132,7 @@ namespace Bean
             if (ending) return;
             recording.Pause(!recording.Paused);
             pause.Text = recording.Paused ? "Resume" : "Pause";
-            status.Text = recording.Paused ? "PAUSED" : prefs.Gif ? "REC  ·  GIF" : "REC  ·  MP4";
+            status.Text = (recording.Paused ? "PAUSED" : "REC") + (prefs.Gif ? "  ·  GIF" : "  ·  MP4");
             border.BackColor = recording.Paused ? Muted : Leaf;
             tray.Text = recording.Paused ? "Bean • Paused" : "Bean • Recording";
         }

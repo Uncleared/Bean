@@ -12,7 +12,7 @@ Bean supports 64-bit Windows 10 version 2004 or later and Windows 11. Windows N 
 
 ## Record a clip
 
-1. Open Bean and choose **MP4** or **GIF** in the area picker. **Folder…** sets the save location (initially **Videos\Bean**).
+1. Click **MP4** or **GIF** in the **Format** switch on the floating panel or area picker. A green checkmark marks your selection. You can also switch on the ready bar before pressing **Start** in panel-first mode. **Folder…** sets the save location (initially **Videos\Bean**).
 2. Drag a rectangle. Releasing the mouse starts recording. **Esc** during selection cancels and returns to the floating panel.
 3. Click **Pause**, **Resume**, or **Finish**. With quick capture on, **Esc** during recording finishes and saves the clip. The floating panel then offers **Open folder**, **Play last clip**, and **Record**.
 4. Click **Record** or use the capture shortcut shown on the panel to select again.
