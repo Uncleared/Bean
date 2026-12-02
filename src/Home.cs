@@ -26,7 +26,7 @@ namespace Bean
         public Home(Preferences prefs)
         {
             this.prefs = prefs;
-            Text = "Bean"; TopMost = true;
+            Text = App.DisplayName; TopMost = true;
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
             ClientSize = new Size(Px(372), Px(129));
             Rectangle work = Screen.FromPoint(Cursor.Position).WorkingArea;

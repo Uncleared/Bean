@@ -60,3 +60,5 @@ Run the following from the project directory in PowerShell on 64-bit Windows. Th
 The installer build uses the pinned WiX 3.14.1 tools and produces `dist\Bean-Setup.msi`.
 
 The smoke test briefly opens a moving red-and-blue test window, checks the idle launcher and capture shortcut, cancels a prepared area, then starts, pauses, resumes, and saves both formats under `test-output`. Use `.\tests\smoke.ps1 -Long` to extend the MP4 test past one minute.
+
+© 2026 Yuewei Zhang

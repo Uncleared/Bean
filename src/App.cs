@@ -9,6 +9,7 @@ namespace Bean
 {
     static class App
     {
+        internal static string DisplayName { get { return "Bean " + Updates.Installed.ToString(3); } }
         [STAThread] static void Main()
         {
             Application.EnableVisualStyles();
@@ -231,7 +232,7 @@ namespace Bean
             dock.Location = new Point(display.Left - all.Left + (display.Width - dock.Width) / 2, display.Top - all.Top + Px(28));
             Controls.Add(dock);
             Logo(dock, Box(12, 13, 38, 38));
-            Caption(dock, "Bean", Box(58, 6, 150, 29), 22, true);
+            Caption(dock, App.DisplayName, Box(58, 6, 150, 29), 22, true);
             instruction = Caption(dock, "", Box(59, 34, 168, 22), 13, false);
             instruction.ForeColor = Muted; UpdateInstruction();
             Caption(dock, "Format", Box(228, 0, 128, 23), 12, true);

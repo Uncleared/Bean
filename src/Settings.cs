@@ -59,7 +59,9 @@ namespace Bean
             Caption(this, "Drag to record immediately. Esc returns to the panel.", Box(16, 192, 390, 24), 13, false).ForeColor = Muted;
             var updates = ActionButton(this, "Check for updates", Box(16, 233, 155, 32), CheckUpdates, "Check GitHub for a newer Bean installer");
             updates.Name = "updates";
-            Caption(this, "Bean " + Updates.Installed.ToString(3), Box(183, 233, 215, 32), 13, false).ForeColor = Muted;
+            Caption(this, App.DisplayName, Box(183, 226, 221, 22), 14, true);
+            string copyright = System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(Settings).Assembly.Location).LegalCopyright;
+            Caption(this, copyright, Box(183, 248, 221, 24), 13, false).ForeColor = Muted;
             var cancel = ActionButton(this, "Cancel", Box(216, 280, 86, 34), Close, "Cancel changes");
             CancelButton = cancel;
             var save = ActionButton(this, "Save", Box(310, 280, 94, 34), SaveChoices, "Save settings");
