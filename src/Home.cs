@@ -11,6 +11,8 @@ namespace Bean
         [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, Keys key);
         [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr window, int id);
         [DllImport("dwmapi.dll")] static extern int DwmFlush();
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int command);
         int captureKeyId = 23;
         Keys registeredShortcut;
         IntPtr captureKeyWindow;
@@ -109,7 +111,11 @@ namespace Bean
         void ShowPanel()
         {
             background = false;
-            WindowState = FormWindowState.Normal; Show(); Activate(); BringToFront();
+            WindowState = FormWindowState.Normal;
+            Show();
+            // STARTUPINFO can override the first native ShowWindow call with SW_HIDE.
+            if (!IsWindowVisible(Handle)) ShowWindow(Handle, 5); // SW_SHOW
+            Activate(); BringToFront();
         }
 
         internal void Quit()
