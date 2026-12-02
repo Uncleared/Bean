@@ -21,11 +21,15 @@ namespace Bean
         Form current;
         RecordBar bar;
         string lastFile;
-        bool selecting;
+        bool selecting, exiting, background;
+        readonly bool silentStart;
+        readonly NotifyIcon tray;
+        readonly ContextMenuStrip trayMenu;
 
-        public Home(Preferences prefs)
+        public Home(Preferences prefs, bool startInBackground = false)
         {
             this.prefs = prefs;
+            silentStart = background = startInBackground;
             Text = App.DisplayName; TopMost = true;
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
             ClientSize = new Size(Px(372), Px(129));
@@ -47,6 +51,14 @@ namespace Bean
             play = ActionButton(this, "Play last clip", Box(262, 90, 100, 29),
                 delegate { if (lastFile != null) App.Open(lastFile); }, "Play this session’s latest recording");
             play.Visible = false;
+            trayMenu = new ContextMenuStrip();
+            trayMenu.Items.Add("Record area", null, delegate { SelectRegion(); });
+            trayMenu.Items.Add("Show panel", null, delegate { ShowPanel(); });
+            trayMenu.Items.Add(new ToolStripSeparator());
+            trayMenu.Items.Add("Quit Bean", null, delegate { Quit(); });
+            trayMenu.Opening += delegate(object sender, System.ComponentModel.CancelEventArgs e) { e.Cancel = selecting || !Enabled; };
+            tray = new NotifyIcon { Icon = Icon, ContextMenuStrip = trayMenu, Text = "Bean", Visible = true };
+            tray.DoubleClick += delegate { if (!selecting && Enabled) ShowPanel(); };
         }
         void OpenFolder()
         {
@@ -66,19 +78,56 @@ namespace Bean
             }
             if (shortcut != null) shortcut.Text = captureShortcut;
             HotkeyAvailable = ok;
+            if (tray != null) tray.Text = "Bean · " + captureShortcut;
         }
         internal bool HotkeyAvailable { get; private set; }
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
             shortcut.Text = captureShortcut;
-            if (prefs.QuickCapture) BeginInvoke((Action)SelectRegion);
+            if (!silentStart && prefs.QuickCapture) BeginInvoke((Action)SelectRegion);
         }
         protected override void OnHandleDestroyed(EventArgs e)
         { UnregisterHotKey(captureKeyWindow, CaptureKey); base.OnHandleDestroyed(e); }
+        void ShowPanel()
+        {
+            background = false;
+            WindowState = FormWindowState.Normal; Show(); Activate(); BringToFront();
+        }
+
+        internal void Quit()
+        {
+            exiting = true;
+            Close();
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (!exiting && e.CloseReason == CloseReason.UserClosing)
+            {
+                e.Cancel = true; background = true; Hide();
+            }
+            base.OnFormClosing(e);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                if (tray != null) { tray.Visible = false; tray.Dispose(); }
+                if (trayMenu != null) trayMenu.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
         internal void BringBack()
         {
-            if (current == null && !selecting && Enabled && prefs.QuickCapture) { SelectRegion(); return; }
+            if (current == null && !selecting && Enabled)
+            {
+                background = false;
+                if (prefs.QuickCapture) SelectRegion(); else ShowPanel();
+                return;
+            }
             var target = current ?? Form.ActiveForm ?? this;
             if (!target.Visible) return;
             if (target.WindowState == FormWindowState.Minimized) target.WindowState = FormWindowState.Normal;
@@ -97,7 +146,7 @@ namespace Bean
         void SelectRegion()
         {
             if (selecting || !Enabled || IsDisposed) return;
-            selecting = true;
+            selecting = true; tray.Visible = false;
             try
             {
                 Hide(); DwmFlush();
@@ -123,7 +172,8 @@ namespace Bean
             {
                 current = null; bar = null; selecting = false;
                 format.RefreshSelection();
-                WindowState = FormWindowState.Normal; Show(); Activate();
+                tray.Visible = true;
+                if (!background) ShowPanel();
             }
         }
     }

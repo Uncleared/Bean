@@ -10,19 +10,20 @@ namespace Bean
     static class App
     {
         internal static string DisplayName { get { return "Bean " + Updates.Installed.ToString(3); } }
-        [STAThread] static void Main()
+        [STAThread] static void Main(string[] args)
         {
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             try
             {
+                bool background = Array.Exists(args, arg => string.Equals(arg, "--background", StringComparison.OrdinalIgnoreCase));
                 bool first;
                 using (var activation = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset,
                     @"Local\Bean.ScreenRecorder.Activate.1", out first))
                 {
-                    if (!first) { activation.Set(); return; }
-                    using (var home = new Home(new Preferences()))
+                    if (!first) { if (!background) activation.Set(); return; }
+                    using (var home = new Home(new Preferences(), background))
                     {
                         // Create the UI handle before another launch can wake this instance.
                         IntPtr handle = home.Handle;
@@ -31,7 +32,12 @@ namespace Bean
                             try { home.BeginInvoke((Action)home.BringBack); }
                             catch (InvalidOperationException) { }
                         }, null, -1, false);
-                        try { Application.Run(home); }
+                        home.FormClosed += delegate { Application.ExitThread(); };
+                        try
+                        {
+                            if (!background) home.Show();
+                            Application.Run();
+                        }
                         finally { listener.Unregister(null); }
                     }
                 }

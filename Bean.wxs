@@ -26,6 +26,12 @@
           <RegistryValue Root="HKCU" Key="Software\Uncleared\Bean\Install" Name="StartMenu" Type="integer" Value="1" KeyPath="yes"/>
         </Component>
       </Directory>
+      <Directory Id="StartupFolder">
+        <Component Id="BackgroundStartup" Guid="05D4E64F-2568-408E-AF23-EE5DA476ACDA" Win64="yes">
+          <Shortcut Id="BackgroundBean" Name="Bean" Target="[INSTALLFOLDER]Bean.exe" Arguments="--background" WorkingDirectory="INSTALLFOLDER" Icon="BeanIcon"/>
+          <RegistryValue Root="HKCU" Key="Software\Uncleared\Bean\Install" Name="Startup" Type="integer" Value="1" KeyPath="yes"/>
+        </Component>
+      </Directory>
       <Directory Id="DesktopFolder">
         <Component Id="DesktopLink" Guid="E57293C1-4AC6-4B1E-A683-1CB4B1103C39" Win64="yes">
           <Shortcut Id="DesktopBean" Name="Bean" Target="[INSTALLFOLDER]Bean.exe" WorkingDirectory="INSTALLFOLDER" Icon="BeanIcon"/>
@@ -34,7 +40,7 @@
       </Directory>
     </Directory>
     <Feature Id="Recorder" Title="Bean" Level="1">
-      <ComponentRef Id="Program"/><ComponentRef Id="StartMenuLink"/><ComponentRef Id="DesktopLink"/>
+      <ComponentRef Id="Program"/><ComponentRef Id="StartMenuLink"/><ComponentRef Id="DesktopLink"/><ComponentRef Id="BackgroundStartup"/>
     </Feature>
   </Product>
 </Wix>

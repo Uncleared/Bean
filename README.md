@@ -8,13 +8,15 @@ Bean is a small Windows screen recorder. Open it, drag the area you want to show
 
 Run **Bean-Setup.msi** to install for your Windows account. Open Bean from the Start menu or desktop. In **Settings → General → Check for updates**, Bean checks its GitHub release and offers to open the newer installer in your browser. Run the downloaded MSI to upgrade in place. Preferences and recordings carry over. You can uninstall Bean from Windows Installed apps.
 
+The installer adds Bean to your Windows account’s Startup folder. At sign-in Bean waits in the notification area. **Ctrl+Alt+B** opens the area picker from any app. Closing the floating panel with **×** keeps the shortcut available. Double-click the tray icon to show the panel, or right-click it and choose **Quit Bean** to stop the listener for this session. You can disable the sign-in entry under Windows **Settings → Apps → Startup**. The portable EXE also accepts `--background` for a hidden launch.
+
 Bean supports 64-bit Windows 10 version 2004 or later and Windows 11. Windows N editions need the Media Feature Pack for MP4.
 
 ## Record a clip
 
 1. Click **MP4** or **GIF** in the **Format** switch on the floating panel or area picker. A green checkmark marks your selection. You can also switch on the ready bar before pressing **Start** in panel-first mode. **Folder…** sets the save location (initially **Videos\Bean**).
-2. Drag a rectangle. Releasing the mouse starts recording. **Esc** during selection cancels and returns to the floating panel.
-3. Click **Pause**, **Resume**, or **Finish**. With quick capture on, **Esc** during recording finishes and saves the clip. The floating panel then offers **Open folder**, **Play last clip**, and **Record**.
+2. Drag a rectangle. Releasing the mouse starts recording. **Esc** cancels selection. A capture started from the hidden listener returns to the background when cancelled or finished.
+3. Click **Pause**, **Resume**, or **Finish**. With quick capture on, **Esc** during recording finishes and saves the clip. Open the floating panel for **Open folder**, **Play last clip**, and **Record**.
 4. Click **Record** or use the capture shortcut shown on the panel to select again.
 
 Turn off **Settings → General → Quick capture on open** if you prefer to open at the panel, choose an area, and click **Start** after arranging your screen.

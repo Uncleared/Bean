@@ -46,6 +46,51 @@ namespace Bean
         { bar.Controls.OfType<Button>().Single(b => b.Text == label).PerformClick(); }
         // Deliver the registered shortcut message while the main window is minimized,
         // including while the picker and ready bar have their own modal message loops.
+        static void CheckBackground(string folder)
+        {
+            var prefs = new Preferences(Path.Combine(folder, "background-prefs.txt")) { Folder = folder, QuickCapture = true };
+            using (var home = new Home(prefs, true))
+            using (var driver = new Timer { Interval = 80 })
+            {
+                IntPtr handle = home.Handle;
+                int step = 0;
+                var wall = Stopwatch.StartNew();
+                home.FormClosed += delegate { Application.ExitThread(); };
+                driver.Tick += delegate
+                {
+                    if (wall.Elapsed.TotalSeconds > 8) throw new Exception("Background test timed out at step " + step);
+                    var picker = Application.OpenForms.OfType<Picker>().FirstOrDefault(p => p.Visible);
+                    if (step == 0 || step == 3)
+                    {
+                        if (home.Visible || picker != null || !home.HotkeyAvailable || !EscapeAvailable(handle))
+                            throw new Exception("Background listener is not idle.");
+                        step++; SendMessage(handle, 0x312, (IntPtr)23, IntPtr.Zero);
+                    }
+                    else if ((step == 1 || step == 4) && picker != null)
+                    {
+                        step++; SendMessage(picker.Handle, 0x312, (IntPtr)27, IntPtr.Zero);
+                    }
+                    else if (step == 2 && picker == null)
+                    {
+                        if (home.Visible) throw new Exception("Hidden capture exposed the panel after Escape.");
+                        prefs.QuickCapture = false;
+                        home.BringBack();
+                        if (!home.Visible) throw new Exception("Manual launch failed to reopen the panel.");
+                        home.Close();
+                        if (home.IsDisposed || home.Visible) throw new Exception("Closing the panel stopped the listener.");
+                        step++;
+                    }
+                    else if (step == 5 && picker == null)
+                    {
+                        driver.Stop(); step++; home.Quit();
+                    }
+                };
+                driver.Start(); Application.Run();
+                if (step != 6 || !home.IsDisposed) throw new Exception("Tray quit failed.");
+                Console.WriteLine("Hidden start, repeated shortcut capture, Escape, reopen, close to tray and quit passed.");
+            }
+        }
+
         static void CheckLauncher(string folder, Rectangle region)
         {
             using (var home = new Home(new Preferences { Folder = folder, QuickCapture = false }))
@@ -114,7 +159,7 @@ namespace Bean
                         if (Directory.GetFiles(folder, "Bean *.mp4").Length == 0 ||
                             !home.Controls.OfType<Button>().Any(b => b.Visible && b.Text == "Play last clip"))
                             throw new Exception("Saved clip did not return to launcher.");
-                        driver.Stop(); step++; home.Close();
+                        driver.Stop(); step++; home.Quit();
                     }
                 };
                 driver.Start(); Application.Run(home);
@@ -403,7 +448,7 @@ namespace Bean
                     {
                         if (Directory.GetFiles(folder, "Bean *.gif").Length != count + 1 || !EscapeAvailable(home.Handle))
                             throw new Exception("Escape failed to save quick capture.");
-                        driver.Stop(); step++; home.Close();
+                        driver.Stop(); step++; home.Quit();
                     }
                 };
                 driver.Start(); Application.Run(home);
@@ -503,7 +548,7 @@ namespace Bean
                     if (args.Length > 1 && args[1] == "audio") { CheckAudio(args[0], region); return 0; }
                     if (args.Length > 1 && args[1] == "quick")
                     {
-                        CheckGifColours(args[0]); CheckGifGradient(); CheckGifOptimization(args[0]); CheckOptions(args[0]); CheckQuickCapture(args[0], region); return 0;
+                        CheckGifColours(args[0]); CheckGifGradient(); CheckGifOptimization(args[0]); CheckOptions(args[0]); CheckQuickCapture(args[0], region); CheckBackground(args[0]); return 0;
                     }
                     foreach (bool gif in new bool[] { false, true })
                     {
