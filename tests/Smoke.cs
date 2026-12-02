@@ -238,6 +238,42 @@ namespace Bean
             }
         }
 
+        static void CheckMotionCut(string folder)
+        {
+            var size = new Size(1280, 720);
+            var random = new Random(731);
+            var preset = EncodingPreset.For(Quality.Balanced);
+            using (var frame = new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb))
+            using (var g = Graphics.FromImage(frame))
+            using (var writer = new Mp4Writer(Path.Combine(folder, "motion-cut.mp4"), size, 20, preset))
+            {
+                for (int i = 0; i < 60; i++)
+                {
+                    if (i < 40)
+                    {
+                        g.Clear(Color.DarkBlue);
+                        for (int j = 0; j < 4500; j++)
+                        {
+                            int x = random.Next(size.Width), y = random.Next(size.Height);
+                            g.DrawLine(j % 2 == 0 ? Pens.SkyBlue : Pens.White, x, y, x + 15, y - 7);
+                        }
+                    }
+                    else if (i == 40)
+                    {
+                        using (var gradient = new System.Drawing.Drawing2D.LinearGradientBrush(
+                            new Rectangle(Point.Empty, size), Color.MidnightBlue, Color.SlateGray, 35f))
+                            g.FillRectangle(gradient, new Rectangle(Point.Empty, size));
+                        g.FillEllipse(Brushes.LightSteelBlue, 380, 120, 510, 505);
+                        for (int x = 420; x < 850; x += 6) g.DrawLine(Pens.MidnightBlue, x, 110, x - 45, 320);
+                        g.Flush();
+                        frame.Save(Path.Combine(folder, "motion-cut-reference.png"), System.Drawing.Imaging.ImageFormat.Png);
+                    }
+                    writer.Write(frame, i * 500000L, 500000L);
+                }
+                writer.Finish();
+            }
+        }
+
         static void CheckOptions(string folder)
         {
             string path = Path.Combine(folder, "preferences.txt");
@@ -300,7 +336,7 @@ namespace Bean
                     int fps = gif ? preset.GifFps : preset.VideoFps;
                     using (var bitmap = new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb))
                     using (var g = Graphics.FromImage(bitmap))
-                    using (var encoder = gif ? (IFrames)new GifWriter(sample, size) : new Mp4Writer(sample, size, fps, preset.Bitrate(size)))
+                    using (var encoder = gif ? (IFrames)new GifWriter(sample, size) : new Mp4Writer(sample, size, fps, preset))
                     {
                         for (int f = 0; f < fps; f++)
                         {
@@ -463,6 +499,7 @@ namespace Bean
                 {
                     pattern.Show(); pattern.Refresh();
                     var region = new Rectangle(pattern.Left + 16, pattern.Top + 16, 288, 160);
+                    if (args.Length > 1 && args[1] == "motion") { CheckMotionCut(args[0]); return 0; }
                     if (args.Length > 1 && args[1] == "audio") { CheckAudio(args[0], region); return 0; }
                     if (args.Length > 1 && args[1] == "quick")
                     {

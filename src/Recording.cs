@@ -138,7 +138,7 @@ namespace Bean
                 long interval = TimeSpan.TicksPerSecond / fps;
                 using (var frame = new DesktopFrame(region, size))
                 using (var audio = !gif && audioQuality != AudioQuality.Off ? new AudioTrack() : null)
-                using (var encoder = gif ? (IFrames)new GifWriter(PartialPath, size, gifColors, gifDither, optimization) : new Mp4Writer(PartialPath, size, fps, preset.Bitrate(size), audioQuality))
+                using (var encoder = gif ? (IFrames)new GifWriter(PartialPath, size, gifColors, gifDither, optimization) : new Mp4Writer(PartialPath, size, fps, preset, audioQuality))
                 {
                     if (audio != null) audio.PollDevice();
                     frame.Grab();

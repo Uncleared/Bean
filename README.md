@@ -37,9 +37,11 @@ Open **Settings** on the picker or the floating panel. Settings opens on the cur
 
 | Preset | H.264 MP4 | Animated GIF |
 | --- | --- | --- |
-| Small file | 854 px, 15 fps, up to 0.7 Mbps target | 480 px, 8 fps |
-| Balanced (default) | 1280 px, 20 fps, up to 1.8 Mbps target | 640 px, 10 fps |
-| High quality | 1920 px, 30 fps, up to 5.5 Mbps target | 960 px, 15 fps |
+| Small file | 854 px, 15 fps | 480 px, 8 fps |
+| Balanced (default) | 1280 px, 20 fps | 640 px, 10 fps |
+| High quality | 1920 px, 30 fps | 960 px, 15 fps |
+
+MP4 uses quality-based H.264 High Profile. Fast action and hard cuts can use more bits to preserve detail. Quiet scenes use fewer bits, so file size varies with the footage.
 
 GIF colours are chosen from the captured image. **Settings → GIF → Colours** sets the maximum local palette size to 64, 128, or 256. The default is **256**. **Dither gradients** is on by default to soften bands in shading. Turn it off for cleaner flat textures or less grain. Lower colour counts can reduce upload size.
 
@@ -55,7 +57,7 @@ GIF colours are chosen from the captured image. **Settings → GIF → Colours**
 
 Bean crops each update to the changed area and combines repeated frames while preserving their display time. The lossy levels can reuse similar colours in the GIF compression dictionary. Everything runs locally as you record.
 
-Enable **Settings → MP4 → Record at 60 fps** to use a 60 fps target with any MP4 quality preset. The preset still controls resolution and bitrate. Actual capture speed depends on the selected area and available CPU. With the option off, Bean uses the frame rates in the table.
+Enable **Settings → MP4 → Record at 60 fps** to use a 60 fps target with any MP4 quality preset. The preset still controls resolution and encoding quality. Actual capture speed depends on the selected area and available CPU. With the option off, Bean uses the frame rates in the table.
 
 MP4 includes sound playing through your default Windows speakers or headphones. **Settings → MP4 → Audio** offers **Compact (96 kbps, default)**, **Balanced (128 kbps)**, **High (192 kbps)** and **Off**. The enabled presets use stereo AAC. Pause and resume apply to sound and video together. GIF recordings are silent.
 
@@ -74,6 +76,8 @@ Run the following from the project directory in PowerShell on 64-bit Windows. Th
 .\build-installer.ps1
 .\tests\smoke.ps1
 ```
+
+To check picture quality immediately after a hard cut, run `.\tests\smoke.ps1 -Motion` with FFmpeg on PATH.
 
 To verify playback capture on a PC with an active output device, run `.\tests\smoke.ps1 -Audio` with Python (including NumPy), FFmpeg and ffprobe on PATH. The test plays brief quiet tones and checks their presence before and after a pause.
 

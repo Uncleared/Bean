@@ -12,6 +12,7 @@ namespace Bean
         [DllImport("mfplat.dll")] static extern int MFStartup(int version, int flags);
         [DllImport("mfplat.dll")] static extern int MFShutdown();
         [DllImport("mfplat.dll")] static extern int MFCreateMediaType(out IntPtr type);
+        [DllImport("mfplat.dll")] static extern int MFCreateAttributes(out IntPtr attributes, int initialSize);
         [DllImport("mfplat.dll")] static extern int MFCreateMemoryBuffer(int size, out IntPtr buffer);
         [DllImport("mfplat.dll")] static extern int MFCreateSample(out IntPtr sample);
         [DllImport("mfreadwrite.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
@@ -82,10 +83,10 @@ namespace Bean
             if (!aac) Integer(type, "322de230-9eeb-43bd-ab7a-ff412251541d", LoopbackCapture.BlockAlign);
         }
 
-        public Mp4Writer(string path, Size size, int fps, int bitrate, AudioQuality audio = AudioQuality.Off)
+        public Mp4Writer(string path, Size size, int fps, EncodingPreset preset, AudioQuality audio = AudioQuality.Off)
         {
             this.size = size;
-            IntPtr output = IntPtr.Zero, input = IntPtr.Zero;
+            IntPtr output = IntPtr.Zero, input = IntPtr.Zero, parameters = IntPtr.Zero;
             try
             {
                 Check(MFStartup(0x20070, 0));
@@ -93,12 +94,19 @@ namespace Bean
                 Check(MFCreateSinkWriterFromURL(path, IntPtr.Zero, IntPtr.Zero, out writer));
                 Check(MFCreateMediaType(out output));
                 Format(output, size, fps, "34363248-0000-0010-8000-00aa00389b71");
-                Integer(output, "20332624-fb0d-4d9e-bd0d-cbf6786c102e", bitrate);
+                Integer(output, "20332624-fb0d-4d9e-bd0d-cbf6786c102e", preset.NominalBitrate(size));
+                Integer(output, "ad76a80b-2d5c-4e0b-b375-64e520137036", 100); // H.264 High Profile
                 Check(Method<AddStream>(writer, 3)(writer, output, out stream));
                 Check(MFCreateMediaType(out input));
                 Format(input, size, fps, "00000016-0000-0010-8000-00aa00389b71");
                 Integer(input, "644b4e48-1e02-4516-b0eb-c01ca9d49ac6", size.Width * 4);
-                Check(Method<SetInput>(writer, 4)(writer, stream, input, IntPtr.Zero));
+                // Set encoder parameters before negotiation. Quality VBR lets an
+                // expensive frame use more bits without raising the cost of static scenes.
+                Check(MFCreateAttributes(out parameters, 3));
+                Integer(parameters, "1c0608e9-370c-4710-8a58-cb6181c42423", 3); // Quality-based VBR
+                Integer(parameters, "fcbf57a3-7ea5-4b0c-9644-69b40c39c391", preset.VideoEncoderQuality);
+                Integer(parameters, "98332df8-03cd-476b-89fa-3f9e442dec9f", 70); // Motion-search complexity
+                Check(Method<SetInput>(writer, 4)(writer, stream, input, parameters));
                 if (audio != AudioQuality.Off)
                 {
                     Release(ref input); Release(ref output);
@@ -111,7 +119,7 @@ namespace Bean
                 Check(Method<Simple>(writer, 5)(writer));
             }
             catch { Dispose(); throw; }
-            finally { Release(ref input); Release(ref output); }
+            finally { Release(ref parameters); Release(ref input); Release(ref output); }
         }
 
         public void Write(Bitmap frame, long time, long duration)

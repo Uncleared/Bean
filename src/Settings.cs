@@ -8,18 +8,18 @@ namespace Bean
 
     sealed class EncodingPreset
     {
-        public readonly int VideoEdge, VideoFps, GifEdge, GifFps;
+        public readonly int VideoEdge, VideoFps, GifEdge, GifFps, VideoEncoderQuality;
         readonly int minimumRate, maximumRate;
         readonly double bitsPerPixel;
 
-        EncodingPreset(int videoEdge, int videoFps, int minRate, int maxRate, double bits, int gifEdge, int gifFps)
+        EncodingPreset(int videoEdge, int videoFps, int minRate, int maxRate, double bits, int encoderQuality, int gifEdge, int gifFps)
         {
             VideoEdge = videoEdge; VideoFps = videoFps; minimumRate = minRate;
-            maximumRate = maxRate; bitsPerPixel = bits; GifEdge = gifEdge; GifFps = gifFps;
+            maximumRate = maxRate; bitsPerPixel = bits; VideoEncoderQuality = encoderQuality; GifEdge = gifEdge; GifFps = gifFps;
         }
-        static readonly EncodingPreset small = new EncodingPreset(854, 15, 90000, 700000, 1.4, 480, 8);
-        static readonly EncodingPreset balanced = new EncodingPreset(1280, 20, 180000, 1800000, 2, 640, 10);
-        static readonly EncodingPreset high = new EncodingPreset(1920, 30, 350000, 5500000, 3.2, 960, 15);
+        static readonly EncodingPreset small = new EncodingPreset(854, 15, 90000, 700000, 1.4, 56, 480, 8);
+        static readonly EncodingPreset balanced = new EncodingPreset(1280, 20, 180000, 1800000, 2, 64, 640, 10);
+        static readonly EncodingPreset high = new EncodingPreset(1920, 30, 350000, 5500000, 3.2, 76, 960, 15);
 
         public static EncodingPreset For(Quality quality)
         {
@@ -30,14 +30,15 @@ namespace Bean
                 default: return balanced;
             }
         }
-        public int Bitrate(Size size)
+        // Media Foundation requires a nominal bitrate in the output type even in quality mode.
+        public int NominalBitrate(Size size)
         { return Math.Max(minimumRate, Math.Min(maximumRate, (int)(size.Width * size.Height * bitsPerPixel))); }
         public int FrameRate(bool gif, bool video60Fps)
         { return gif ? GifFps : (video60Fps ? 60 : VideoFps); }
         public string Description(bool gif, bool video60Fps)
         {
             string detail = (gif ? GifEdge : VideoEdge) + " px long edge  ·  " + FrameRate(gif, video60Fps) + " fps";
-            return gif ? detail : detail + "  ·  up to " + (maximumRate / 1000000.0).ToString("0.##") + " Mbps";
+            return gif ? detail : detail + "  ·  adaptive H.264";
         }
     }
 
