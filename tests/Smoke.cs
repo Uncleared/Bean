@@ -127,7 +127,7 @@ namespace Bean
             string path = Path.Combine(folder, "preferences.txt");
             File.WriteAllLines(path, new string[] { "gif", folder });
             var prefs = new Preferences(path);
-            if (!prefs.QuickCapture || !prefs.Gif || prefs.Folder != folder || prefs.VideoQuality != Quality.Balanced)
+            if (prefs.Video60Fps || !prefs.QuickCapture || !prefs.Gif || prefs.Folder != folder || prefs.VideoQuality != Quality.Balanced)
                 throw new Exception("Legacy preferences failed to load.");
             using (var settings = new Settings(prefs))
             {
@@ -138,14 +138,15 @@ namespace Bean
                         var combos = settings.Controls.OfType<ComboBox>();
                         combos.Single(b => b.AccessibleName == "MP4 quality").SelectedIndex = (int)Quality.High;
                         combos.Single(b => b.AccessibleName == "GIF quality").SelectedIndex = (int)Quality.Small;
-                        settings.Controls.OfType<CheckBox>().Single().Checked = false;
+                        settings.Controls.OfType<CheckBox>().Single(b => b.Text == "Quick capture on open").Checked = false;
+                        settings.Controls.OfType<CheckBox>().Single(b => b.Text == "Record MP4 at 60 fps").Checked = true;
                         settings.Controls.OfType<Button>().Single(b => b.Text == "Save").PerformClick();
                     });
                 };
                 if (settings.ShowDialog() != DialogResult.OK) throw new Exception("Settings failed to save.");
             }
             var restored = new Preferences(path);
-            if (restored.QuickCapture || restored.VideoQuality != Quality.High || restored.GifQuality != Quality.Small ||
+            if (!restored.Video60Fps || restored.QuickCapture || restored.VideoQuality != Quality.High || restored.GifQuality != Quality.Small ||
                 !restored.Gif || restored.Folder != folder) throw new Exception("Settings failed to round trip.");
             foreach (Quality quality in Enum.GetValues(typeof(Quality)))
             {
@@ -250,7 +251,7 @@ namespace Bean
                     foreach (bool gif in new bool[] { false, true })
                     {
                         int extraMs = args.Length > 1 && !gif ? 65000 : 0;
-                        var prefs = new Preferences(Path.Combine(args[0], "ready-preferences.txt")) { Folder = args[0], Gif = !gif, QuickCapture = false, VideoQuality = Quality.Small, GifQuality = Quality.High };
+                        var prefs = new Preferences(Path.Combine(args[0], "ready-preferences.txt")) { Folder = args[0], Gif = !gif, QuickCapture = false, Video60Fps = true, VideoQuality = Quality.Small, GifQuality = Quality.High };
                         using (var picker = new Picker(prefs))
                         {
                             picker.Shown += delegate

@@ -53,6 +53,7 @@ namespace Bean
         readonly string path;
         public Quality VideoQuality = Quality.Balanced, GifQuality = Quality.Balanced;
         public bool QuickCapture = true;
+        public bool Video60Fps;
         public Preferences() : this(defaultPath) { }
         internal Preferences(string path)
         {
@@ -64,6 +65,7 @@ namespace Bean
             if (lines.Length > 2) VideoQuality = ParseQuality(lines[2]);
             if (lines.Length > 3) GifQuality = ParseQuality(lines[3]);
             if (lines.Length > 4) QuickCapture = lines[4] != "panel";
+            Video60Fps = lines.Length > 5 && lines[5] == "60";
         }
         static Quality ParseQuality(string value)
         {
@@ -78,7 +80,7 @@ namespace Bean
                 string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try
                 {
-                    File.WriteAllLines(temp, new string[] { Gif ? "gif" : "mp4", Folder, VideoQuality.ToString(), GifQuality.ToString(), QuickCapture ? "quick" : "panel" });
+                    File.WriteAllLines(temp, new string[] { Gif ? "gif" : "mp4", Folder, VideoQuality.ToString(), GifQuality.ToString(), QuickCapture ? "quick" : "panel", Video60Fps ? "60" : "preset" });
                     if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
                 }
                 finally { if (File.Exists(temp)) File.Delete(temp); }

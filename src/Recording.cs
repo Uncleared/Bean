@@ -104,7 +104,10 @@ namespace Bean
             int min = gif ? 2 : 16;
             return new Size(Math.Max(min, (int)(input.Width * scale) / 2 * 2), Math.Max(min, (int)(input.Height * scale) / 2 * 2));
         }
-        public Task Start(Rectangle region, bool gif, string folder, Quality quality)
+        [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint milliseconds);
+        [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint milliseconds);
+
+        public Task Start(Rectangle region, bool gif, string folder, Quality quality, bool video60Fps)
         {
             string name = "Bean " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss") + " " + Guid.NewGuid().ToString("N").Substring(0, 8);
             string ext = gif ? ".gif" : ".mp4";
@@ -115,39 +118,46 @@ namespace Bean
                 Directory.CreateDirectory(folder);
                 var preset = EncodingPreset.For(quality);
                 var size = OutputSize(region.Size, gif, preset);
-                int fps = gif ? preset.GifFps : preset.VideoFps;
+                int fps = preset.FrameRate(gif, video60Fps);
                 long interval = TimeSpan.TicksPerSecond / fps;
                 using (var frame = new DesktopFrame(region, size))
                 using (var encoder = gif ? (IFrames)new GifWriter(PartialPath, size) : new Mp4Writer(PartialPath, size, fps, preset.Bitrate(size)))
                 {
                     frame.Grab();
                     lock (gate) { ready = true; if (!paused && !stopping) clock.Start(); }
-                    long stamp = 0, nextDiskCheck = 0;
-                    while (true)
+                    long stamp = 0, nextDiskCheck = 0, frameNumber = 1;
+                    bool preciseTimer = fps == 60 && timeBeginPeriod(1) == 0;
+                    try
                     {
-                        long now;
-                        bool done;
-                        lock (gate)
+                        while (true)
                         {
-                            while (!stopping && (paused || clock.Elapsed.Ticks < stamp + interval))
+                            long deadline = frameNumber * TimeSpan.TicksPerSecond / fps;
+                            long now;
+                            bool done;
+                            lock (gate)
                             {
-                                int wait = paused ? Timeout.Infinite : Math.Max(1, (int)((stamp + interval - clock.Elapsed.Ticks) / 10000));
-                                Monitor.Wait(gate, wait);
+                                while (!stopping && (paused || clock.Elapsed.Ticks < deadline))
+                                {
+                                    int wait = paused ? Timeout.Infinite : Math.Max(1, (int)((deadline - clock.Elapsed.Ticks + 9999) / 10000));
+                                    Monitor.Wait(gate, wait);
+                                }
+                                done = stopping; now = clock.Elapsed.Ticks;
                             }
-                            done = stopping; now = clock.Elapsed.Ticks;
+                            encoder.Write(frame.Image, stamp, Math.Max(1, done && stamp == 0 ? Math.Max(now, interval) : now - stamp));
+                            if (done) break;
+                            if (now >= nextDiskCheck)
+                            {
+                                nextDiskCheck = now + TimeSpan.TicksPerSecond * 5;
+                                ulong free;
+                                if (GetDiskFreeSpaceEx(folder, out free, IntPtr.Zero, IntPtr.Zero) && free < 32UL * 1024 * 1024)
+                                { LowSpace = true; Stop(); break; }
+                            }
+                            frameNumber = Math.Max(frameNumber + 1, now * fps / TimeSpan.TicksPerSecond + 1);
+                            stamp = now;
+                            frame.Grab();
                         }
-                        encoder.Write(frame.Image, stamp, Math.Max(1, done && stamp == 0 ? Math.Max(now, interval) : now - stamp));
-                        if (done) break;
-                        if (now >= nextDiskCheck)
-                        {
-                            nextDiskCheck = now + TimeSpan.TicksPerSecond * 5;
-                            ulong free;
-                            if (GetDiskFreeSpaceEx(folder, out free, IntPtr.Zero, IntPtr.Zero) && free < 32UL * 1024 * 1024)
-                            { LowSpace = true; Stop(); break; }
-                        }
-                        stamp = now;
-                        frame.Grab();
                     }
+                    finally { if (preciseTimer) timeEndPeriod(1); }
                     encoder.Finish();
                 }
                 File.Move(PartialPath, FinalPath);

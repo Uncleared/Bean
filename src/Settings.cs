@@ -32,9 +32,11 @@ namespace Bean
         }
         public int Bitrate(Size size)
         { return Math.Max(minimumRate, Math.Min(maximumRate, (int)(size.Width * size.Height * bitsPerPixel))); }
-        public string Description(bool gif)
+        public int FrameRate(bool gif, bool video60Fps)
+        { return gif ? GifFps : (video60Fps ? 60 : VideoFps); }
+        public string Description(bool gif, bool video60Fps)
         {
-            string detail = (gif ? GifEdge : VideoEdge) + " px long edge  ·  " + (gif ? GifFps : VideoFps) + " fps";
+            string detail = (gif ? GifEdge : VideoEdge) + " px long edge  ·  " + FrameRate(gif, video60Fps) + " fps";
             return gif ? detail : detail + "  ·  up to " + (maximumRate / 1000000.0).ToString("0.##") + " Mbps";
         }
     }
@@ -43,28 +45,31 @@ namespace Bean
     {
         readonly Preferences prefs;
         readonly ComboBox video, gif;
-        readonly CheckBox quick;
+        readonly CheckBox quick, video60Fps;
 
         public Settings(Preferences prefs)
         {
             this.prefs = prefs;
             Text = "Bean settings"; TopMost = true; StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false;
-            ClientSize = new Size(Px(420), Px(326));
+            ClientSize = new Size(Px(420), Px(360));
+            video60Fps = new CheckBox { Text = "Record MP4 at 60 fps", Checked = prefs.Video60Fps,
+                Bounds = Box(16, 70, 388, 27), ForeColor = Paper };
+            Controls.Add(video60Fps);
             video = QualityChoice("MP4 quality", 12, prefs.VideoQuality, false);
-            gif = QualityChoice("GIF quality", 88, prefs.GifQuality, true);
+            gif = QualityChoice("GIF quality", 122, prefs.GifQuality, true);
             quick = new CheckBox { Text = "Quick capture on open", Checked = prefs.QuickCapture,
-                Bounds = Box(16, 166, 385, 26), ForeColor = Paper };
+                Bounds = Box(16, 200, 385, 26), ForeColor = Paper };
             Controls.Add(quick);
-            Caption(this, "Drag to record immediately. Esc returns to the panel.", Box(16, 192, 390, 24), 13, false).ForeColor = Muted;
-            var updates = ActionButton(this, "Check for updates", Box(16, 233, 155, 32), CheckUpdates, "Check GitHub for a newer Bean installer");
+            Caption(this, "Drag to record immediately. Esc returns to the panel.", Box(16, 226, 390, 24), 13, false).ForeColor = Muted;
+            var updates = ActionButton(this, "Check for updates", Box(16, 267, 155, 32), CheckUpdates, "Check GitHub for a newer Bean installer");
             updates.Name = "updates";
-            Caption(this, App.DisplayName, Box(183, 226, 221, 22), 14, true);
+            Caption(this, App.DisplayName, Box(183, 260, 221, 22), 14, true);
             string copyright = System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(Settings).Assembly.Location).LegalCopyright;
-            Caption(this, copyright, Box(183, 248, 221, 24), 13, false).ForeColor = Muted;
-            var cancel = ActionButton(this, "Cancel", Box(216, 280, 86, 34), Close, "Cancel changes");
+            Caption(this, copyright, Box(183, 282, 221, 24), 13, false).ForeColor = Muted;
+            var cancel = ActionButton(this, "Cancel", Box(216, 314, 86, 34), Close, "Cancel changes");
             CancelButton = cancel;
-            var save = ActionButton(this, "Save", Box(310, 280, 94, 34), SaveChoices, "Save settings");
+            var save = ActionButton(this, "Save", Box(310, 314, 94, 34), SaveChoices, "Save settings");
             Accent(save, true); AcceptButton = save;
         }
         ComboBox QualityChoice(string label, int y, Quality initial, bool isGif)
@@ -76,7 +81,9 @@ namespace Bean
             Controls.Add(combo);
             var detail = Caption(this, "", Box(16, y + 30, 388, 27), 13, false);
             detail.ForeColor = Muted;
-            combo.SelectedIndexChanged += delegate { detail.Text = EncodingPreset.For((Quality)combo.SelectedIndex).Description(isGif); };
+            EventHandler refresh = delegate { detail.Text = EncodingPreset.For((Quality)combo.SelectedIndex).Description(isGif, video60Fps.Checked); };
+            combo.SelectedIndexChanged += refresh;
+            if (!isGif) video60Fps.CheckedChanged += refresh;
             combo.SelectedIndex = (int)initial;
             return combo;
         }
@@ -105,6 +112,7 @@ namespace Bean
         void SaveChoices()
         {
             prefs.VideoQuality = (Quality)video.SelectedIndex; prefs.GifQuality = (Quality)gif.SelectedIndex;
+            prefs.Video60Fps = video60Fps.Checked;
             prefs.QuickCapture = quick.Checked; prefs.Save(); DialogResult = DialogResult.OK;
         }
     }
