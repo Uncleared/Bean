@@ -15,7 +15,7 @@ namespace Bean
         readonly int colorLimit;
         readonly bool dither;
         readonly GifLzw lzw = new GifLzw();
-        readonly int motionTolerance, paletteTolerance, tileTolerance;
+        readonly int motionTolerance, paletteTolerance, smoothingTolerance;
         readonly AdaptivePalette palette = new AdaptivePalette();
         long priorDelayOffset = -1;
         int priorDelay;
@@ -28,14 +28,14 @@ namespace Bean
             {
                 case GifOptimization.Light: motionTolerance = 2; paletteTolerance = 5; break;
                 case GifOptimization.Balanced: motionTolerance = 3; paletteTolerance = 6; break;
-                case GifOptimization.Strong: motionTolerance = 7; paletteTolerance = 12; tileTolerance = 30; break;
+                case GifOptimization.Strong: motionTolerance = 5; paletteTolerance = 9; smoothingTolerance = 24; break;
                 case GifOptimization.Smallest:
-                    motionTolerance = 18; paletteTolerance = 32; tileTolerance = 60; break;
+                    motionTolerance = 8; paletteTolerance = 13; smoothingTolerance = 40; break;
                 case GifOptimization.FullDetail: break;
                 default: throw new ArgumentOutOfRangeException("optimization");
             }
             pixels = new int[size.Width * size.Height]; changed = new bool[pixels.Length];
-            if (tileTolerance > 0) smoothed = new int[pixels.Length];
+            if (smoothingTolerance > 0) smoothed = new int[pixels.Length];
             file = new BinaryWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read), Encoding.ASCII);
             try
             {
@@ -67,7 +67,7 @@ namespace Bean
             var bits = frame.LockBits(new Rectangle(Point.Empty, size), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
             try
             {
-                if (smoothed != null) GifSmoothing.Copy(bits.Scan0, bits.Stride, size, smoothed, tileTolerance);
+                if (smoothed != null) GifSmoothing.Copy(bits.Scan0, bits.Stride, size, smoothed, smoothingTolerance);
                 for (int y = 0; y < size.Height; y++)
                 {
                     int* row = (int*)((byte*)bits.Scan0 + y * bits.Stride);

@@ -3,57 +3,41 @@ using System.Drawing;
 
 namespace Bean
 {
-    // Uniform tiles compress well both spatially and over time. Split detailed tiles
-    // down to individual pixels so a high-contrast edge keeps its original position.
     static class GifSmoothing
     {
+        // A symmetric, pixel-centred filter preserves a linear gradient. Reject
+        // high-contrast neighbours so thin lettering and outlines stay distinct.
         public static unsafe void Copy(IntPtr scan, int stride, Size size, int[] result, int tolerance)
         {
-            for (int y = 0; y < size.Height; y += 16)
-                for (int x = 0; x < size.Width; x += 16)
-                    CopyTile((byte*)scan, stride, size, result, x, y, 16, tolerance);
-        }
-
-        static unsafe void CopyTile(byte* scan, int stride, Size size, int[] result, int x, int y, int side, int tolerance)
-        {
-            int right = Math.Min(x + side, size.Width), bottom = Math.Min(y + side, size.Height);
-            if (right <= x || bottom <= y) return;
-            int minR = 255, minG = 255, minB = 255, maxR = 0, maxG = 0, maxB = 0;
-            int sumR = 0, sumG = 0, sumB = 0;
-            for (int j = y; j < bottom; j++)
+            for (int y = 0; y < size.Height; y++)
             {
-                int* row = (int*)(scan + j * stride);
-                for (int i = x; i < right; i++)
+                int* row = (int*)((byte*)scan + y * stride);
+                int* above = y == 0 ? row : (int*)((byte*)row - stride);
+                int* below = y + 1 == size.Height ? row : (int*)((byte*)row + stride);
+                for (int x = 0; x < size.Width; x++)
                 {
-                    int rgb = row[i], r = (rgb >> 16) & 255, g = (rgb >> 8) & 255, b = rgb & 255;
-                    minR = Math.Min(minR, r); maxR = Math.Max(maxR, r);
-                    minG = Math.Min(minG, g); maxG = Math.Max(maxG, g);
-                    minB = Math.Min(minB, b); maxB = Math.Max(maxB, b);
-                    if (maxR - minR > tolerance || maxG - minG > tolerance || maxB - minB > tolerance)
-                    {
-                        if (side == 2)
-                        {
-                            for (int v = y; v < bottom; v++)
-                                for (int u = x; u < right; u++)
-                                    result[v * size.Width + u] = ((int*)(scan + v * stride))[u] & 0xffffff;
-                        }
-                        else
-                        {
-                            int half = side / 2;
-                            CopyTile(scan, stride, size, result, x, y, half, tolerance);
-                            CopyTile(scan, stride, size, result, x + half, y, half, tolerance);
-                            CopyTile(scan, stride, size, result, x, y + half, half, tolerance);
-                            CopyTile(scan, stride, size, result, x + half, y + half, half, tolerance);
-                        }
-                        return;
-                    }
-                    sumR += r; sumG += g; sumB += b;
+                    int center = row[x] & 0xffffff;
+                    int left = Neighbour(center, row[Math.Max(0, x - 1)], tolerance);
+                    int right = Neighbour(center, row[Math.Min(size.Width - 1, x + 1)], tolerance);
+                    int up = Neighbour(center, above[x], tolerance);
+                    int down = Neighbour(center, below[x], tolerance);
+                    // Sum red and blue in separate 16-bit lanes, and green on its own.
+                    int rb = 4 * (center & 0xff00ff) + (left & 0xff00ff) + (right & 0xff00ff)
+                        + (up & 0xff00ff) + (down & 0xff00ff) + 0x040004;
+                    int g = 4 * (center & 0xff00) + (left & 0xff00) + (right & 0xff00)
+                        + (up & 0xff00) + (down & 0xff00) + 0x0400;
+                    result[y * size.Width + x] = ((rb >> 3) & 0xff00ff) | ((g >> 3) & 0xff00);
                 }
             }
-            int n = (right - x) * (bottom - y);
-            int mean = (((sumR + n / 2) / n) << 16) | (((sumG + n / 2) / n) << 8) | ((sumB + n / 2) / n);
-            for (int j = y; j < bottom; j++)
-                for (int i = x; i < right; i++) result[j * size.Width + i] = mean;
+        }
+
+        static int Neighbour(int center, int other, int tolerance)
+        {
+            other &= 0xffffff;
+            if (Math.Abs((center >> 16) - (other >> 16)) > tolerance ||
+                Math.Abs(((center >> 8) & 255) - ((other >> 8) & 255)) > tolerance ||
+                Math.Abs((center & 255) - (other & 255)) > tolerance) return center;
+            return other;
         }
     }
 }

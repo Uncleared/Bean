@@ -50,8 +50,8 @@ GIF colours are chosen from the captured image. **Settings → GIF colours** set
 | Full detail | Preserve every palette index. Artwork that fits the palette keeps its exact colours. |
 | Light | Preserve fine textures and most subtle colour changes. |
 | Balanced | Compress slight changes and similar colours more aggressively for everyday sharing. |
-| Strong | Smooth low-contrast texture and reuse more similar colours for smaller uploads. |
-| Smallest | Allow more smoothing and larger colour differences. Fine textures and shallow gradients can look flatter. |
+| Strong | Gently smooth nearby pixels of similar colour and compress small colour changes. |
+| Smallest | Use stronger local smoothing and colour compression. Thin high-contrast edges are protected during smoothing, but fine texture can soften. |
 
 Bean crops each update to the changed area and combines repeated frames while preserving their display time. The lossy levels can reuse similar colours in the GIF compression dictionary. Everything runs locally as you record.
 

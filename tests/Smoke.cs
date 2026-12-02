@@ -168,13 +168,38 @@ namespace Bean
                     }
             }
         }
+        static void CheckGifGradient()
+        {
+            var size = new Size(95, 39);
+            using (var ramp = new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb))
+            {
+                for (int y = 0; y < size.Height; y++)
+                    for (int x = 0; x < size.Width; x++)
+                    {
+                        int v = x + y;
+                        ramp.SetPixel(x, y, x == 65 ? Color.White : Color.FromArgb(v, v + 1, v + 2));
+                    }
+                var output = new int[size.Width * size.Height];
+                var bits = ramp.LockBits(new Rectangle(Point.Empty, size), System.Drawing.Imaging.ImageLockMode.ReadOnly, ramp.PixelFormat);
+                try { GifSmoothing.Copy(bits.Scan0, bits.Stride, size, output, 40); }
+                finally { ramp.UnlockBits(bits); }
+                for (int y = 1; y < size.Height - 1; y++)
+                    for (int x = 1; x < size.Width - 1; x++)
+                    {
+                        int expected = ramp.GetPixel(x, y).ToArgb() & 0xffffff;
+                        if (output[y * size.Width + x] != expected)
+                            throw new Exception("Smoothing introduced a step in the gradient or softened its one-pixel line.");
+                    }
+            }
+        }
+
         static void CheckGifOptimization(string folder)
         {
             var size = new Size(257, 129);
             var random = new Random(209);
             using (var frame = new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb))
             {
-                // An exact 256-colour image exercises dictionary growth, clearing and odd edge tiles.
+                // An exact 256-colour image exercises dictionary growth, clearing and odd frame dimensions.
                 for (int y = 0; y < size.Height; y++)
                     for (int x = 0; x < size.Width; x++)
                     {
@@ -340,7 +365,7 @@ namespace Bean
                     var region = new Rectangle(pattern.Left + 16, pattern.Top + 16, 288, 160);
                     if (args.Length > 1 && args[1] == "quick")
                     {
-                        CheckGifColours(args[0]); CheckGifOptimization(args[0]); CheckOptions(args[0]); CheckQuickCapture(args[0], region); return 0;
+                        CheckGifColours(args[0]); CheckGifGradient(); CheckGifOptimization(args[0]); CheckOptions(args[0]); CheckQuickCapture(args[0], region); return 0;
                     }
                     foreach (bool gif in new bool[] { false, true })
                     {
