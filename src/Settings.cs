@@ -44,32 +44,38 @@ namespace Bean
     sealed class Settings : BeanForm
     {
         readonly Preferences prefs;
-        readonly ComboBox video, gif;
-        readonly CheckBox quick, video60Fps;
+        readonly ComboBox video, gif, gifColors;
+        readonly CheckBox quick, video60Fps, gifDither;
 
         public Settings(Preferences prefs)
         {
             this.prefs = prefs;
             Text = "Bean settings"; TopMost = true; StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false;
-            ClientSize = new Size(Px(420), Px(360));
+            ClientSize = new Size(Px(420), Px(434));
             video60Fps = new CheckBox { Text = "Record MP4 at 60 fps", Checked = prefs.Video60Fps,
                 Bounds = Box(16, 70, 388, 27), ForeColor = Paper };
             Controls.Add(video60Fps);
             video = QualityChoice("MP4 quality", 12, prefs.VideoQuality, false);
             gif = QualityChoice("GIF quality", 122, prefs.GifQuality, true);
+            Caption(this, "GIF colours", Box(16, 185, 115, 31), 15, true);
+            gifColors = new ComboBox { Bounds = Box(140, 185, 264, 30), DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "GIF colours" };
+            gifColors.Items.AddRange(new object[] { 64, 128, 256 });
+            gifColors.SelectedItem = prefs.GifColors; Controls.Add(gifColors);
+            gifDither = new CheckBox { Text = "Dither GIF gradients", Checked = prefs.GifDither, Bounds = Box(16, 219, 388, 30), ForeColor = Paper };
+            Controls.Add(gifDither);
             quick = new CheckBox { Text = "Quick capture on open", Checked = prefs.QuickCapture,
-                Bounds = Box(16, 200, 385, 26), ForeColor = Paper };
+                Bounds = Box(16, 274, 385, 26), ForeColor = Paper };
             Controls.Add(quick);
-            Caption(this, "Drag to record immediately. Esc returns to the panel.", Box(16, 226, 390, 24), 13, false).ForeColor = Muted;
-            var updates = ActionButton(this, "Check for updates", Box(16, 267, 155, 32), CheckUpdates, "Check GitHub for a newer Bean installer");
+            Caption(this, "Drag to record immediately. Esc returns to the panel.", Box(16, 300, 390, 24), 13, false).ForeColor = Muted;
+            var updates = ActionButton(this, "Check for updates", Box(16, 341, 155, 32), CheckUpdates, "Check GitHub for a newer Bean installer");
             updates.Name = "updates";
-            Caption(this, App.DisplayName, Box(183, 260, 221, 22), 14, true);
+            Caption(this, App.DisplayName, Box(183, 334, 221, 22), 14, true);
             string copyright = System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(Settings).Assembly.Location).LegalCopyright;
-            Caption(this, copyright, Box(183, 282, 221, 24), 13, false).ForeColor = Muted;
-            var cancel = ActionButton(this, "Cancel", Box(216, 314, 86, 34), Close, "Cancel changes");
+            Caption(this, copyright, Box(183, 356, 221, 24), 13, false).ForeColor = Muted;
+            var cancel = ActionButton(this, "Cancel", Box(216, 388, 86, 34), Close, "Cancel changes");
             CancelButton = cancel;
-            var save = ActionButton(this, "Save", Box(310, 314, 94, 34), SaveChoices, "Save settings");
+            var save = ActionButton(this, "Save", Box(310, 388, 94, 34), SaveChoices, "Save settings");
             Accent(save, true); AcceptButton = save;
         }
         ComboBox QualityChoice(string label, int y, Quality initial, bool isGif)
@@ -112,6 +118,7 @@ namespace Bean
         void SaveChoices()
         {
             prefs.VideoQuality = (Quality)video.SelectedIndex; prefs.GifQuality = (Quality)gif.SelectedIndex;
+            prefs.GifColors = (int)gifColors.SelectedItem; prefs.GifDither = gifDither.Checked;
             prefs.Video60Fps = video60Fps.Checked;
             prefs.QuickCapture = quick.Checked; prefs.Save(); DialogResult = DialogResult.OK;
         }

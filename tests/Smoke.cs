@@ -122,12 +122,58 @@ namespace Bean
                 Console.WriteLine("Floating panel, Escape during drag and after selection, restart, recording, and return after saving passed.");
             }
         }
+        static void CheckGifColours(string folder)
+        {
+            var size = new Size(192, 96);
+            using (var source = new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb))
+            {
+                // A warm gradient, shadows and a patch of flat off-grid UI colours.
+                for (int y = 0; y < size.Height; y++)
+                    for (int x = 0; x < size.Width; x++)
+                        source.SetPixel(x, y, Color.FromArgb(55 + x * 173 / 191, 35 + x * 93 / 191 + y / 3, 62 + y * 77 / 95));
+                source.Save(Path.Combine(folder, "colour-reference.png"));
+                foreach (int colors in new int[] { 64, 128, 256 })
+                    foreach (bool dither in new bool[] { false, true })
+                    {
+                        string path = Path.Combine(folder, "colour-" + colors + (dither ? "-smooth" : "-plain") + ".gif");
+                        using (var frame = source.Clone(new Rectangle(Point.Empty, size), source.PixelFormat))
+                        using (var writer = new GifWriter(path, size, colors, dither))
+                        {
+                            writer.Write(frame, 0, 1000000);
+                            frame.SetPixel(1, 1, Color.FromArgb(41, 137, 193));
+                            frame.SetPixel(190, 94, Color.FromArgb(233, 155, 117));
+                            writer.Write(frame, 1000000, 1000000);
+                            writer.Write(frame, 2000000, 1000000);
+                            using (var g = Graphics.FromImage(frame)) g.Clear(Color.FromArgb(84, 61, 159));
+                            writer.Write(frame, 3000000, 1000000);
+                            writer.Finish();
+                        }
+                        using (var decoded = new Bitmap(path))
+                        {
+                            long error = 0;
+                            for (int y = 0; y < size.Height; y++)
+                                for (int x = 0; x < size.Width; x++)
+                                {
+                                    var a = source.GetPixel(x, y); var b = decoded.GetPixel(x, y);
+                                    error += Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B);
+                                }
+                            double mae = error / (double)(size.Width * size.Height * 3);
+                            if (mae >= 9) throw new Exception("Adaptive palette colour error: " + mae);
+                            decoded.SelectActiveFrame(System.Drawing.Imaging.FrameDimension.Time, 1);
+                            if (decoded.GetPixel(1, 1).ToArgb() != Color.FromArgb(41, 137, 193).ToArgb() ||
+                                decoded.GetPixel(190, 94).ToArgb() != Color.FromArgb(233, 155, 117).ToArgb())
+                                throw new Exception("Local palette lost an exact artwork colour.");
+                            Console.WriteLine(Path.GetFileName(path) + ": mean channel error " + mae.ToString("0.00"));
+                        }
+                    }
+            }
+        }
         static void CheckOptions(string folder)
         {
             string path = Path.Combine(folder, "preferences.txt");
             File.WriteAllLines(path, new string[] { "gif", folder });
             var prefs = new Preferences(path);
-            if (prefs.Video60Fps || !prefs.QuickCapture || !prefs.Gif || prefs.Folder != folder || prefs.VideoQuality != Quality.Balanced)
+            if (prefs.GifColors != 256 || !prefs.GifDither || prefs.Video60Fps || !prefs.QuickCapture || !prefs.Gif || prefs.Folder != folder || prefs.VideoQuality != Quality.Balanced)
                 throw new Exception("Legacy preferences failed to load.");
             using (var settings = new Settings(prefs))
             {
@@ -137,6 +183,8 @@ namespace Bean
                     {
                         var combos = settings.Controls.OfType<ComboBox>();
                         combos.Single(b => b.AccessibleName == "MP4 quality").SelectedIndex = (int)Quality.High;
+                        combos.Single(b => b.AccessibleName == "GIF colours").SelectedItem = 128;
+                        settings.Controls.OfType<CheckBox>().Single(b => b.Text == "Dither GIF gradients").Checked = false;
                         combos.Single(b => b.AccessibleName == "GIF quality").SelectedIndex = (int)Quality.Small;
                         settings.Controls.OfType<CheckBox>().Single(b => b.Text == "Quick capture on open").Checked = false;
                         settings.Controls.OfType<CheckBox>().Single(b => b.Text == "Record MP4 at 60 fps").Checked = true;
@@ -146,7 +194,7 @@ namespace Bean
                 if (settings.ShowDialog() != DialogResult.OK) throw new Exception("Settings failed to save.");
             }
             var restored = new Preferences(path);
-            if (!restored.Video60Fps || restored.QuickCapture || restored.VideoQuality != Quality.High || restored.GifQuality != Quality.Small ||
+            if (restored.GifColors != 128 || restored.GifDither || !restored.Video60Fps || restored.QuickCapture || restored.VideoQuality != Quality.High || restored.GifQuality != Quality.Small ||
                 !restored.Gif || restored.Folder != folder) throw new Exception("Settings failed to round trip.");
             foreach (Quality quality in Enum.GetValues(typeof(Quality)))
             {
@@ -246,7 +294,7 @@ namespace Bean
                     var region = new Rectangle(pattern.Left + 16, pattern.Top + 16, 288, 160);
                     if (args.Length > 1 && args[1] == "quick")
                     {
-                        CheckOptions(args[0]); CheckQuickCapture(args[0], region); return 0;
+                        CheckGifColours(args[0]); CheckOptions(args[0]); CheckQuickCapture(args[0], region); return 0;
                     }
                     foreach (bool gif in new bool[] { false, true })
                     {

@@ -116,7 +116,7 @@ namespace Bean
             DwmFlush(); timer.Start();
             try
             {
-                await recording.Start(region, prefs.Gif, prefs.Folder, prefs.Gif ? prefs.GifQuality : prefs.VideoQuality, prefs.Video60Fps);
+                await recording.Start(region, prefs.Gif, prefs.Folder, prefs.Gif ? prefs.GifQuality : prefs.VideoQuality, prefs.Video60Fps, prefs.GifColors, prefs.GifDither);
                 if (drop) File.Delete(recording.FinalPath);
                 else Saved = recording.FinalPath;
             }

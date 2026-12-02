@@ -41,6 +41,8 @@ Open **Settings** on the picker or the floating panel. MP4 and GIF each remember
 | Balanced (default) | 1280 px, 20 fps, up to 1.8 Mbps target | 640 px, 10 fps |
 | High quality | 1920 px, 30 fps, up to 5.5 Mbps target | 960 px, 15 fps |
 
+GIF colours are chosen from the captured image. **Settings → GIF colours** sets the maximum local palette size to 64, 128, or 256. The default is **256**. **Dither GIF gradients** is on by default to soften bands in shading. Turn it off for cleaner flat textures or less grain. Captures that fit the colour budget keep their exact colours. Lower colour counts can reduce upload size.
+
 Enable **Settings → Record MP4 at 60 fps** to use a 60 fps target with any MP4 quality preset. The preset still controls resolution and bitrate. Actual capture speed depends on the selected area and available CPU. With the option off, Bean uses the frame rates in the table.
 
 Bean records the screen and pointer silently. It writes to disk as it records and imposes no duration cap. Recording requires an active Windows desktop and available storage. If free space drops below 32 MiB, Bean attempts to finish the current file. Pause time is excluded from the clip. Files stay in the selected folder until you choose to share them.
