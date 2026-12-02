@@ -57,7 +57,7 @@ namespace Bean
         }
 
         IntPtr writer;
-        int stream;
+        int stream, audioStream;
         bool started;
         readonly Size size;
         static void Format(IntPtr t, Size size, int fps, string subtype)
@@ -70,7 +70,19 @@ namespace Bean
             Pair(t, "c6376a1e-8d0a-4027-be45-6d9a0ad39bb6", 1, 1);
         }
 
-        public Mp4Writer(string path, Size size, int fps, int bitrate)
+        static void AudioFormat(IntPtr type, bool aac, int bytesPerSecond)
+        {
+            GuidAttr(type, "48eba18e-f8c9-4687-bf11-0a74c9f96a8f", "73647561-0000-0010-8000-00aa00389b71");
+            GuidAttr(type, "f7e34c9a-42e8-4714-b74b-cb29d72c35e5", aac ?
+                "00001610-0000-0010-8000-00aa00389b71" : "00000001-0000-0010-8000-00aa00389b71");
+            Integer(type, "37e48bf5-645e-4c5b-89de-ada9e29b696a", 2);
+            Integer(type, "5faeeae7-0290-4c31-9e8a-c534f68d9dba", LoopbackCapture.Rate);
+            Integer(type, "f2deb57f-40fa-4764-aa33-ed4f2d1ff669", 16);
+            Integer(type, "1aab75c8-cfef-451c-ab95-ac034b8e1731", bytesPerSecond);
+            if (!aac) Integer(type, "322de230-9eeb-43bd-ab7a-ff412251541d", LoopbackCapture.BlockAlign);
+        }
+
+        public Mp4Writer(string path, Size size, int fps, int bitrate, AudioQuality audio = AudioQuality.Off)
         {
             this.size = size;
             IntPtr output = IntPtr.Zero, input = IntPtr.Zero;
@@ -87,6 +99,15 @@ namespace Bean
                 Format(input, size, fps, "00000016-0000-0010-8000-00aa00389b71");
                 Integer(input, "644b4e48-1e02-4516-b0eb-c01ca9d49ac6", size.Width * 4);
                 Check(Method<SetInput>(writer, 4)(writer, stream, input, IntPtr.Zero));
+                if (audio != AudioQuality.Off)
+                {
+                    Release(ref input); Release(ref output);
+                    Check(MFCreateMediaType(out output)); Check(MFCreateMediaType(out input));
+                    AudioFormat(output, true, audio == AudioQuality.High ? 24000 : audio == AudioQuality.Balanced ? 16000 : 12000);
+                    AudioFormat(input, false, LoopbackCapture.Rate * LoopbackCapture.BlockAlign);
+                    Check(Method<AddStream>(writer, 3)(writer, output, out audioStream));
+                    Check(Method<SetInput>(writer, 4)(writer, audioStream, input, IntPtr.Zero));
+                }
                 Check(Method<Simple>(writer, 5)(writer));
             }
             catch { Dispose(); throw; }
@@ -96,7 +117,7 @@ namespace Bean
         public void Write(Bitmap frame, long time, long duration)
         {
             int length = size.Width * size.Height * 4;
-            IntPtr buffer = IntPtr.Zero, sample = IntPtr.Zero, data;
+            IntPtr buffer = IntPtr.Zero, data;
             try
             {
                 Check(MFCreateMemoryBuffer(length, out buffer));
@@ -113,14 +134,46 @@ namespace Bean
                     finally { frame.UnlockBits(bits); }
                 }
                 finally { Check(Method<Simple>(buffer, 4)(buffer)); }
+                WriteBuffer(buffer, length, stream, time, duration);
+            }
+            finally { Release(ref buffer); }
+        }
+
+        public void WriteAudio(byte[] pcm, long firstFrame, int frames)
+        {
+            int length = frames * LoopbackCapture.BlockAlign;
+            IntPtr buffer = IntPtr.Zero, data;
+            try
+            {
+                Check(MFCreateMemoryBuffer(length, out buffer));
+                Check(Method<Lock>(buffer, 3)(buffer, out data, IntPtr.Zero, IntPtr.Zero));
+                try { Marshal.Copy(pcm, 0, data, length); }
+                finally { Check(Method<Simple>(buffer, 4)(buffer)); }
+                long time = SampleTime(firstFrame);
+                WriteBuffer(buffer, length, audioStream, time, SampleTime(firstFrame + frames) - time);
+            }
+            finally { Release(ref buffer); }
+        }
+
+        static long SampleTime(long frames)
+        {
+            return frames / LoopbackCapture.Rate * TimeSpan.TicksPerSecond +
+                frames % LoopbackCapture.Rate * TimeSpan.TicksPerSecond / LoopbackCapture.Rate;
+        }
+
+        void WriteBuffer(IntPtr buffer, int length, int streamIndex, long time, long duration)
+        {
+            IntPtr sample = IntPtr.Zero;
+            try
+            {
                 Check(Method<SetLength>(buffer, 6)(buffer, length));
                 Check(MFCreateSample(out sample));
                 Check(Method<AddBuffer>(sample, 42)(sample, buffer));
                 Check(Method<SetTime>(sample, 36)(sample, time));
                 Check(Method<SetTime>(sample, 38)(sample, duration));
-                Check(Method<PutSample>(writer, 6)(writer, stream, sample));
+                Check(Method<PutSample>(writer, 6)(writer, streamIndex, sample));
             }
-            finally { Release(ref sample); Release(ref buffer); }
+            finally { Release(ref sample); }
         }
         public void Finish() { Check(Method<Simple>(writer, 11)(writer)); }
         public void Dispose()

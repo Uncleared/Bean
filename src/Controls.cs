@@ -41,6 +41,7 @@ namespace Bean
         bool started, ending, complete, drop;
         public string Saved { get; private set; }
         public TimeSpan Duration { get { return recording.Elapsed; } }
+        public bool AudioUnavailable { get { return recording.AudioUnavailable; } }
         public bool LowSpace { get { return recording.LowSpace; } }
         public RecordBar(Rectangle region, Preferences prefs)
         {
@@ -116,7 +117,7 @@ namespace Bean
             DwmFlush(); timer.Start();
             try
             {
-                await recording.Start(region, prefs.Gif, prefs.Folder, prefs.Gif ? prefs.GifQuality : prefs.VideoQuality, prefs.Video60Fps, prefs.GifColors, prefs.GifDither, prefs.Optimization);
+                await recording.Start(region, prefs.Gif, prefs.Folder, prefs.Gif ? prefs.GifQuality : prefs.VideoQuality, prefs.Video60Fps, prefs.GifColors, prefs.GifDither, prefs.Optimization, prefs.Audio);
                 if (drop) File.Delete(recording.FinalPath);
                 else Saved = recording.FinalPath;
             }

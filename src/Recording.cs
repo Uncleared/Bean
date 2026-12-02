@@ -78,6 +78,8 @@ namespace Bean
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern bool GetDiskFreeSpaceEx(string folder, out ulong free, IntPtr capacity, IntPtr totalFree);
         bool stopping, paused, ready;
+        AudioTrack audioTrack;
+        public bool AudioUnavailable { get; private set; }
         public string FinalPath { get; private set; }
         public string PartialPath { get; private set; }
         public bool LowSpace { get; private set; }
@@ -88,15 +90,29 @@ namespace Bean
         {
             lock (gate)
             {
-                if (stopping) return;
+                if (stopping || paused == value) return;
                 paused = value;
-                if (value) clock.Stop(); else if (ready) clock.Start();
+                if (value)
+                {
+                    clock.Stop();
+                    if (audioTrack != null) audioTrack.End(clock.Elapsed.Ticks);
+                }
+                else if (ready)
+                {
+                    if (audioTrack != null) audioTrack.Begin(clock.Elapsed.Ticks);
+                    clock.Start();
+                }
                 Monitor.PulseAll(gate);
             }
         }
         public void Stop()
         {
-            lock (gate) { stopping = true; clock.Stop(); Monitor.PulseAll(gate); }
+            lock (gate)
+            {
+                stopping = true; clock.Stop();
+                if (audioTrack != null) audioTrack.End(clock.Elapsed.Ticks);
+                Monitor.PulseAll(gate);
+            }
         }
         internal static Size OutputSize(Size input, bool gif, EncodingPreset preset)
         {
@@ -107,7 +123,7 @@ namespace Bean
         [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint milliseconds);
         [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint milliseconds);
 
-        public Task Start(Rectangle region, bool gif, string folder, Quality quality, bool video60Fps, int gifColors, bool gifDither, GifOptimization optimization)
+        public Task Start(Rectangle region, bool gif, string folder, Quality quality, bool video60Fps, int gifColors, bool gifDither, GifOptimization optimization, AudioQuality audioQuality)
         {
             string name = "Bean " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss") + " " + Guid.NewGuid().ToString("N").Substring(0, 8);
             string ext = gif ? ".gif" : ".mp4";
@@ -121,11 +137,21 @@ namespace Bean
                 int fps = preset.FrameRate(gif, video60Fps);
                 long interval = TimeSpan.TicksPerSecond / fps;
                 using (var frame = new DesktopFrame(region, size))
-                using (var encoder = gif ? (IFrames)new GifWriter(PartialPath, size, gifColors, gifDither, optimization) : new Mp4Writer(PartialPath, size, fps, preset.Bitrate(size)))
+                using (var audio = !gif && audioQuality != AudioQuality.Off ? new AudioTrack() : null)
+                using (var encoder = gif ? (IFrames)new GifWriter(PartialPath, size, gifColors, gifDither, optimization) : new Mp4Writer(PartialPath, size, fps, preset.Bitrate(size), audioQuality))
                 {
+                    if (audio != null) audio.PollDevice();
                     frame.Grab();
-                    lock (gate) { ready = true; if (!paused && !stopping) clock.Start(); }
-                    long stamp = 0, nextDiskCheck = 0, frameNumber = 1;
+                    lock (gate)
+                    {
+                        audioTrack = audio; ready = true;
+                        if (!paused && !stopping)
+                        {
+                            if (audio != null) audio.Begin(0);
+                            clock.Start();
+                        }
+                    }
+                    long stamp = 0, nextDiskCheck = 0, frameNumber = 1, videoEnd = 0;
                     bool preciseTimer = fps == 60 && timeBeginPeriod(1) == 0;
                     try
                     {
@@ -133,17 +159,22 @@ namespace Bean
                         {
                             long deadline = frameNumber * TimeSpan.TicksPerSecond / fps;
                             long now;
-                            bool done;
+                            bool done, pumpOnly;
                             lock (gate)
                             {
                                 while (!stopping && (paused || clock.Elapsed.Ticks < deadline))
                                 {
-                                    int wait = paused ? Timeout.Infinite : Math.Max(1, (int)((deadline - clock.Elapsed.Ticks + 9999) / 10000));
+                                    int wait = paused ? (audio == null ? Timeout.Infinite : 50) : Math.Max(1, (int)((deadline - clock.Elapsed.Ticks + 9999) / 10000));
                                     Monitor.Wait(gate, wait);
+                                    if (paused && audio != null) break;
                                 }
-                                done = stopping; now = clock.Elapsed.Ticks;
+                                done = stopping; now = clock.Elapsed.Ticks; pumpOnly = paused && !done;
                             }
-                            encoder.Write(frame.Image, stamp, Math.Max(1, done && stamp == 0 ? Math.Max(now, interval) : now - stamp));
+                            if (audio != null) audio.Pump((Mp4Writer)encoder);
+                            if (pumpOnly) continue;
+                            long duration = Math.Max(1, done && stamp == 0 ? Math.Max(now, interval) : now - stamp);
+                            encoder.Write(frame.Image, stamp, duration);
+                            videoEnd = stamp + duration;
                             if (done) break;
                             if (now >= nextDiskCheck)
                             {
@@ -158,6 +189,13 @@ namespace Bean
                         }
                     }
                     finally { if (preciseTimer) timeEndPeriod(1); }
+                    if (audio != null)
+                    {
+                        // Give the last render-engine period time to reach loopback.
+                        Thread.Sleep(30);
+                        audio.Pump((Mp4Writer)encoder, videoEnd);
+                        AudioUnavailable = audio.HadDeviceError;
+                    }
                     encoder.Finish();
                 }
                 File.Move(PartialPath, FinalPath);

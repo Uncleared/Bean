@@ -243,7 +243,7 @@ namespace Bean
             string path = Path.Combine(folder, "preferences.txt");
             File.WriteAllLines(path, new string[] { "gif", folder });
             var prefs = new Preferences(path);
-            if (prefs.Optimization != GifOptimization.Balanced || prefs.GifColors != 256 || !prefs.GifDither || prefs.Video60Fps || !prefs.QuickCapture || !prefs.Gif || prefs.Folder != folder || prefs.VideoQuality != Quality.Balanced)
+            if (prefs.Audio != AudioQuality.Compact || prefs.Optimization != GifOptimization.Balanced || prefs.GifColors != 256 || !prefs.GifDither || prefs.Video60Fps || !prefs.QuickCapture || !prefs.Gif || prefs.Folder != folder || prefs.VideoQuality != Quality.Balanced)
                 throw new Exception("Legacy preferences failed to load.");
             using (var settings = new Settings(prefs))
             {
@@ -252,6 +252,7 @@ namespace Bean
                     settings.BeginInvoke((Action)delegate
                     {
                         var combos = settings.Controls.OfType<ComboBox>();
+                        combos.Single(b => b.AccessibleName == "MP4 audio").SelectedIndex = (int)AudioQuality.High;
                         combos.Single(b => b.AccessibleName == "MP4 quality").SelectedIndex = (int)Quality.High;
                         combos.Single(b => b.AccessibleName == "GIF colours").SelectedItem = 128;
                         combos.Single(b => b.AccessibleName == "GIF optimization").SelectedIndex = (int)GifOptimization.Strong;
@@ -265,7 +266,7 @@ namespace Bean
                 if (settings.ShowDialog() != DialogResult.OK) throw new Exception("Settings failed to save.");
             }
             var restored = new Preferences(path);
-            if (restored.Optimization != GifOptimization.Strong || restored.GifColors != 128 || restored.GifDither || !restored.Video60Fps || restored.QuickCapture || restored.VideoQuality != Quality.High || restored.GifQuality != Quality.Small ||
+            if (restored.Audio != AudioQuality.High || restored.Optimization != GifOptimization.Strong || restored.GifColors != 128 || restored.GifDither || !restored.Video60Fps || restored.QuickCapture || restored.VideoQuality != Quality.High || restored.GifQuality != Quality.Small ||
                 !restored.Gif || restored.Folder != folder) throw new Exception("Settings failed to round trip.");
             foreach (Quality quality in Enum.GetValues(typeof(Quality)))
             {
@@ -352,6 +353,83 @@ namespace Bean
                 Console.WriteLine("Quick capture on launch, cancel, reopen, start on release, and Escape to save passed.");
             }
         }
+        static MemoryStream Tone(int hz)
+        {
+            var stream = new MemoryStream();
+            var w = new BinaryWriter(stream);
+            const int rate = 48000, bytes = rate * 2;
+            w.Write(0x46464952); w.Write(36 + bytes); w.Write(0x45564157); w.Write(0x20746d66);
+            w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(bytes);
+            w.Write((short)2); w.Write((short)16); w.Write(0x61746164); w.Write(bytes);
+            // A unique waveform lets the verifier locate short sections even on an otherwise quiet device.
+            uint state = 0; int sign = 1;
+            for (int i = 0; i < rate; i++)
+            {
+                int pos = i;
+                if (pos == 0) state = (uint)hz;
+                if (pos % 80 == 0)
+                {
+                    state = unchecked(state * 1664525u + 1013904223u);
+                    sign = (state >> 31) == 0 ? -1 : 1;
+                }
+                double envelope = 0.5 - 0.5 * Math.Cos(2 * Math.PI * (pos % 80) / 80);
+                w.Write((short)(1400 * sign * envelope * Math.Sin(2 * Math.PI * hz * pos / rate)));
+            }
+            stream.Position = 0; return stream;
+        }
+
+        static void WaitForStart(Recording recording, System.Threading.Tasks.Task task)
+        {
+            var timeout = Stopwatch.StartNew();
+            while (recording.Elapsed.Ticks == 0 && !task.IsCompleted && timeout.Elapsed.TotalSeconds < 5)
+                System.Threading.Thread.Sleep(10);
+            if (task.IsCompleted) task.GetAwaiter().GetResult();
+            if (recording.Elapsed.Ticks == 0) throw new Exception("Audio capture failed to start");
+        }
+
+        static void CheckAudio(string folder, Rectangle region)
+        {
+            using (var before = Tone(2216))
+            using (var paused = Tone(3216))
+            using (var after = Tone(4216))
+            using (var first = new System.Media.SoundPlayer(before))
+            using (var middle = new System.Media.SoundPlayer(paused))
+            using (var last = new System.Media.SoundPlayer(after))
+            {
+                foreach (AudioQuality quality in Enum.GetValues(typeof(AudioQuality)))
+                {
+                    var reference = new Recording();
+                    var referenceTask = reference.Start(region, false, folder, Quality.Small, false, 256, true, GifOptimization.Balanced, AudioQuality.High);
+                    var rec = new Recording();
+                    WaitForStart(reference, referenceTask);
+                    var task = rec.Start(region, false, folder, Quality.Small, false, 256, true, GifOptimization.Balanced, quality);
+                    try
+                    {
+                        WaitForStart(rec, task);
+                        double start = (reference.Elapsed - rec.Elapsed).TotalSeconds;
+                        first.PlayLooping(); System.Threading.Thread.Sleep(850);
+                        rec.Pause(true);
+                        double cut = rec.Elapsed.TotalSeconds, pauseStart = reference.Elapsed.TotalSeconds;
+                        middle.PlayLooping(); System.Threading.Thread.Sleep(700);
+                        middle.Stop(); System.Threading.Thread.Sleep(120);
+                        double gap = reference.Elapsed.TotalSeconds - pauseStart;
+                        rec.Pause(false); last.PlayLooping(); System.Threading.Thread.Sleep(850);
+                        File.WriteAllText(Path.Combine(folder, "sync-" + quality + ".txt"),
+                            string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:R} {1:R} {2:R}", start, cut, gap));
+                    }
+                    finally
+                    {
+                        rec.Stop(); last.Stop();
+                        try { task.GetAwaiter().GetResult(); }
+                        finally { reference.Stop(); referenceTask.GetAwaiter().GetResult(); }
+                    }
+                    File.Move(reference.FinalPath, Path.Combine(folder, "reference-" + quality + ".mp4"));
+                    if (rec.AudioUnavailable) throw new Exception("Windows playback endpoint unavailable");
+                    File.Move(rec.FinalPath, Path.Combine(folder, "audio-" + quality + ".mp4"));
+                }
+            }
+        }
+
         [STAThread] public static int Main(string[] args)
         {
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
@@ -363,6 +441,7 @@ namespace Bean
                 {
                     pattern.Show(); pattern.Refresh();
                     var region = new Rectangle(pattern.Left + 16, pattern.Top + 16, 288, 160);
+                    if (args.Length > 1 && args[1] == "audio") { CheckAudio(args[0], region); return 0; }
                     if (args.Length > 1 && args[1] == "quick")
                     {
                         CheckGifColours(args[0]); CheckGifGradient(); CheckGifOptimization(args[0]); CheckOptions(args[0]); CheckQuickCapture(args[0], region); return 0;

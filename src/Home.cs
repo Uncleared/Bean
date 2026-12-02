@@ -115,7 +115,7 @@ namespace Bean
                     if (bar.Saved != null)
                     {
                         lastFile = bar.Saved; play.Visible = true;
-                        message.Text = bar.LowSpace ? "Saved • Disk almost full" : "Saved   ·   " + RecordBar.Clock(bar.Duration) + "   ·   " + Path.GetExtension(lastFile).TrimStart('.').ToUpperInvariant();
+                        message.Text = bar.LowSpace ? "Saved • Disk almost full" : bar.AudioUnavailable ? "Saved • Audio interrupted" : "Saved   ·   " + RecordBar.Clock(bar.Duration) + "   ·   " + Path.GetExtension(lastFile).TrimStart('.').ToUpperInvariant();
                     }
                 }
             }

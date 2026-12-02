@@ -57,7 +57,9 @@ Bean crops each update to the changed area and combines repeated frames while pr
 
 Enable **Settings → Record MP4 at 60 fps** to use a 60 fps target with any MP4 quality preset. The preset still controls resolution and bitrate. Actual capture speed depends on the selected area and available CPU. With the option off, Bean uses the frame rates in the table.
 
-Bean records the screen and pointer silently. It writes to disk as it records and imposes no duration cap. Recording requires an active Windows desktop and available storage. If free space drops below 32 MiB, Bean attempts to finish the current file. Pause time is excluded from the clip. Files stay in the selected folder until you choose to share them.
+MP4 includes sound playing through your default Windows speakers or headphones. **Settings → MP4 audio** offers **Compact (96 kbps, default)**, **Balanced (128 kbps)**, **High (192 kbps)** and **Off**. The enabled presets use stereo AAC. Pause and resume apply to sound and video together. GIF recordings are silent.
+
+Bean writes to disk as it records and imposes no duration cap. Recording requires an active Windows desktop and available storage. If free space drops below 32 MiB, Bean attempts to finish the current file. Pause time is excluded from the clip. Files stay in the selected folder until you choose to share them.
 
 ## Windows download notice
 
@@ -72,6 +74,8 @@ Run the following from the project directory in PowerShell on 64-bit Windows. Th
 .\build-installer.ps1
 .\tests\smoke.ps1
 ```
+
+To verify playback capture on a PC with an active output device, run `.\tests\smoke.ps1 -Audio` with Python (including NumPy), FFmpeg and ffprobe on PATH. The test plays brief quiet tones and checks their presence before and after a pause.
 
 The installer build uses the pinned WiX 3.14.1 tools and produces `dist\Bean-Setup.msi`.
 
