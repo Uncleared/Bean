@@ -6,7 +6,7 @@ Bean is a small Windows screen recorder. Open it, drag the area you want to show
 
 ## Install and update
 
-Run **Bean-Setup.msi** to install for your Windows account. Open Bean from the Start menu or desktop. In **Settings → Check for updates**, Bean checks its GitHub release and offers to open the newer installer in your browser. Run the downloaded MSI to upgrade in place. Preferences and recordings carry over. You can uninstall Bean from Windows Installed apps.
+Run **Bean-Setup.msi** to install for your Windows account. Open Bean from the Start menu or desktop. In **Settings → General → Check for updates**, Bean checks its GitHub release and offers to open the newer installer in your browser. Run the downloaded MSI to upgrade in place. Preferences and recordings carry over. You can uninstall Bean from Windows Installed apps.
 
 Bean supports 64-bit Windows 10 version 2004 or later and Windows 11. Windows N editions need the Media Feature Pack for MP4.
 
@@ -17,7 +17,7 @@ Bean supports 64-bit Windows 10 version 2004 or later and Windows 11. Windows N 
 3. Click **Pause**, **Resume**, or **Finish**. With quick capture on, **Esc** during recording finishes and saves the clip. The floating panel then offers **Open folder**, **Play last clip**, and **Record**.
 4. Click **Record** or use the capture shortcut shown on the panel to select again.
 
-Turn off **Quick capture on open** in **Settings** if you prefer to open at the panel, choose an area, and click **Start** after arranging your screen.
+Turn off **Settings → General → Quick capture on open** if you prefer to open at the panel, choose an area, and click **Start** after arranging your screen.
 
 | Action | Shortcut |
 | --- | --- |
@@ -33,7 +33,7 @@ Windows may reserve a global shortcut for another app. The controls remain avail
 
 ## Encoding quality
 
-Open **Settings** on the picker or the floating panel. MP4 and GIF each remember their own preset. The pixel limit applies to the longest edge. Actual file size depends on the area and motion.
+Open **Settings** on the picker or the floating panel. Settings opens on the current recording format. Use the **MP4** or **GIF** tab to edit that format and **General** for startup and updates. **Save** applies edits across all tabs. The pixel limit applies to the longest edge. Actual file size depends on the area and motion.
 
 | Preset | H.264 MP4 | Animated GIF |
 | --- | --- | --- |
@@ -41,9 +41,9 @@ Open **Settings** on the picker or the floating panel. MP4 and GIF each remember
 | Balanced (default) | 1280 px, 20 fps, up to 1.8 Mbps target | 640 px, 10 fps |
 | High quality | 1920 px, 30 fps, up to 5.5 Mbps target | 960 px, 15 fps |
 
-GIF colours are chosen from the captured image. **Settings → GIF colours** sets the maximum local palette size to 64, 128, or 256. The default is **256**. **Dither GIF gradients** is on by default to soften bands in shading. Turn it off for cleaner flat textures or less grain. Lower colour counts can reduce upload size.
+GIF colours are chosen from the captured image. **Settings → GIF → Colours** sets the maximum local palette size to 64, 128, or 256. The default is **256**. **Dither gradients** is on by default to soften bands in shading. Turn it off for cleaner flat textures or less grain. Lower colour counts can reduce upload size.
 
-**Settings → Optimization** controls how closely Bean reproduces the image after choosing a GIF palette. **Balanced** is the default. All five levels use the same selected colour budget, capture dimensions and target frame rate.
+**Settings → GIF → Optimization** controls how closely Bean reproduces the image after choosing a GIF palette. **Balanced** is the default. All five levels use the same selected colour budget, capture dimensions and target frame rate.
 
 | GIF optimization | What to expect |
 | --- | --- |
@@ -55,9 +55,9 @@ GIF colours are chosen from the captured image. **Settings → GIF colours** set
 
 Bean crops each update to the changed area and combines repeated frames while preserving their display time. The lossy levels can reuse similar colours in the GIF compression dictionary. Everything runs locally as you record.
 
-Enable **Settings → Record MP4 at 60 fps** to use a 60 fps target with any MP4 quality preset. The preset still controls resolution and bitrate. Actual capture speed depends on the selected area and available CPU. With the option off, Bean uses the frame rates in the table.
+Enable **Settings → MP4 → Record at 60 fps** to use a 60 fps target with any MP4 quality preset. The preset still controls resolution and bitrate. Actual capture speed depends on the selected area and available CPU. With the option off, Bean uses the frame rates in the table.
 
-MP4 includes sound playing through your default Windows speakers or headphones. **Settings → MP4 audio** offers **Compact (96 kbps, default)**, **Balanced (128 kbps)**, **High (192 kbps)** and **Off**. The enabled presets use stereo AAC. Pause and resume apply to sound and video together. GIF recordings are silent.
+MP4 includes sound playing through your default Windows speakers or headphones. **Settings → MP4 → Audio** offers **Compact (96 kbps, default)**, **Balanced (128 kbps)**, **High (192 kbps)** and **Off**. The enabled presets use stereo AAC. Pause and resume apply to sound and video together. GIF recordings are silent.
 
 Bean writes to disk as it records and imposes no duration cap. Recording requires an active Windows desktop and available storage. If free space drops below 32 MiB, Bean attempts to finish the current file. Pause time is excluded from the clip. Files stay in the selected folder until you choose to share them.
 

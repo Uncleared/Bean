@@ -251,19 +251,41 @@ namespace Bean
                 {
                     settings.BeginInvoke((Action)delegate
                     {
-                        var combos = settings.Controls.OfType<ComboBox>();
-                        combos.Single(b => b.AccessibleName == "MP4 audio").SelectedIndex = (int)AudioQuality.High;
-                        combos.Single(b => b.AccessibleName == "MP4 quality").SelectedIndex = (int)Quality.High;
-                        combos.Single(b => b.AccessibleName == "GIF colours").SelectedItem = 128;
-                        combos.Single(b => b.AccessibleName == "GIF optimization").SelectedIndex = (int)GifOptimization.Strong;
-                        settings.Controls.OfType<CheckBox>().Single(b => b.Text == "Dither GIF gradients").Checked = false;
-                        combos.Single(b => b.AccessibleName == "GIF quality").SelectedIndex = (int)Quality.Small;
-                        settings.Controls.OfType<CheckBox>().Single(b => b.Text == "Quick capture on open").Checked = false;
-                        settings.Controls.OfType<CheckBox>().Single(b => b.Text == "Record MP4 at 60 fps").Checked = true;
+                        var tabs = settings.Controls.OfType<TabControl>().Single();
+                        var mp4 = tabs.TabPages[0]; var gif = tabs.TabPages[1]; var general = tabs.TabPages[2];
+                        if (tabs.SelectedTab != gif || mp4.Text != "MP4" || gif.Text != "GIF" || general.Text != "General")
+                            throw new Exception("Settings did not open on the active GIF format.");
+                        var gifChoices = gif.Controls.OfType<ComboBox>();
+                        gifChoices.Single(b => b.AccessibleName == "GIF colours").SelectedItem = 128;
+                        gifChoices.Single(b => b.AccessibleName == "GIF optimization").SelectedIndex = (int)GifOptimization.Strong;
+                        gifChoices.Single(b => b.AccessibleName == "GIF quality").SelectedIndex = (int)Quality.Small;
+                        gif.Controls.OfType<CheckBox>().Single().Checked = false;
+                        tabs.SelectedTab = general;
+                        general.Controls.OfType<CheckBox>().Single().Checked = false;
+                        tabs.SelectedTab = mp4;
+                        var videoChoices = mp4.Controls.OfType<ComboBox>();
+                        videoChoices.Single(b => b.AccessibleName == "MP4 audio").SelectedIndex = (int)AudioQuality.High;
+                        videoChoices.Single(b => b.AccessibleName == "MP4 quality").SelectedIndex = (int)Quality.High;
+                        mp4.Controls.OfType<CheckBox>().Single().Checked = true;
                         settings.Controls.OfType<Button>().Single(b => b.Text == "Save").PerformClick();
                     });
                 };
                 if (settings.ShowDialog() != DialogResult.OK) throw new Exception("Settings failed to save.");
+            }
+            prefs.Gif = false; // Select MP4 for this in-memory opening only.
+            using (var settings = new Settings(prefs))
+            {
+                settings.Shown += delegate
+                {
+                    var tabs = settings.Controls.OfType<TabControl>().Single();
+                    if (tabs.SelectedTab.Text != "MP4") throw new Exception("Expected the MP4 settings tab.");
+                    tabs.SelectedTab.Controls.OfType<CheckBox>().Single().Checked = false;
+                    tabs.SelectedIndex = 1;
+                    tabs.SelectedTab.Controls.OfType<CheckBox>().Single().Checked = true;
+                    settings.Controls.OfType<Button>().Single(b => b.Text == "Cancel").PerformClick();
+                };
+                settings.ShowDialog();
+                if (prefs.Gif || !prefs.Video60Fps || prefs.GifDither) throw new Exception("Cancel applied pending tab edits.");
             }
             var restored = new Preferences(path);
             if (restored.Audio != AudioQuality.High || restored.Optimization != GifOptimization.Strong || restored.GifColors != 128 || restored.GifDither || !restored.Video60Fps || restored.QuickCapture || restored.VideoQuality != Quality.High || restored.GifQuality != Quality.Small ||
