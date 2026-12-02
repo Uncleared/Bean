@@ -8,7 +8,7 @@ Bean is a small Windows screen recorder. Open it, drag the area you want to show
 
 Run **Bean-Setup.msi** to install for your Windows account. Open Bean from the Start menu or desktop. In **Settings → General → Check for updates**, Bean checks its GitHub release and offers to open the newer installer in your browser. Run the downloaded MSI to upgrade in place. Preferences and recordings carry over. You can uninstall Bean from Windows Installed apps.
 
-The installer adds Bean to your Windows account’s Startup folder. At sign-in Bean waits in the notification area. **Ctrl+Alt+B** opens the area picker from any app. Closing the floating panel with **×** keeps the shortcut available. Double-click the tray icon to show the panel, or right-click it and choose **Quit Bean** to stop the listener for this session. You can disable the sign-in entry under Windows **Settings → Apps → Startup**. The portable EXE also accepts `--background` for a hidden launch.
+The installer adds Bean to your Windows account’s Startup folder. At sign-in Bean waits in the notification area. **Ctrl+Alt+B** opens the area picker from any app. Closing the floating panel with **×** keeps the shortcut available. Click the tray icon once or open Bean again from its pinned taskbar icon to show the panel, or right-click it and choose **Quit Bean** to stop the listener for this session. You can disable the sign-in entry under Windows **Settings → Apps → Startup**. The portable EXE also accepts `--background` for a hidden launch.
 
 Bean supports 64-bit Windows 10 version 2004 or later and Windows 11. Windows N editions need the Media Feature Pack for MP4.
 
@@ -23,7 +23,7 @@ Turn off **Settings → General → Quick capture on open** if you prefer to ope
 
 | Action | Shortcut |
 | --- | --- |
-| Select an area while Bean is running | Ctrl+Alt+B (Ctrl+Alt+Shift+B if the preferred shortcut is in use) |
+| Select an area while Bean is running | Configurable, initially Ctrl+Alt+B |
 | Choose MP4 or GIF in the picker | M or G |
 | Select the display under the pointer | Ctrl+A in the picker |
 | Cancel selection | Esc |
@@ -31,7 +31,7 @@ Turn off **Settings → General → Quick capture on open** if you prefer to ope
 | Pause or resume during recording | Ctrl+Shift+Space |
 | Finish and save | Ctrl+Shift+Enter, or Esc in quick capture |
 
-Windows may reserve a global shortcut for another app. The controls remain available on the picker and recording bar.
+Change the shortcut in **Settings → General → Capture shortcut**, then choose **Save**. **Default** restores Ctrl+Alt+B. If another application owns a new combination, Bean keeps your current binding. At startup the panel shows the available shortcut if Bean has to fall back to Ctrl+Alt+B or Ctrl+Alt+Shift+B. The controls remain available on the picker and recording bar.
 
 ## Encoding quality
 

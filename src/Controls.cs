@@ -77,7 +77,7 @@ namespace Bean
             menu.Items.Add("Finish and save", null, delegate { End(false); });
             menu.Items.Add("Discard…", null, delegate { AskDiscard(); });
             tray = new NotifyIcon { Icon = Icon, Text = "Bean • Recording", ContextMenuStrip = menu };
-            tray.DoubleClick += delegate { WindowState = FormWindowState.Normal; Activate(); };
+            tray.MouseClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) { WindowState = FormWindowState.Normal; Activate(); } };
             timer.Tick += delegate { timerText.Text = Clock(recording.Elapsed); };
         }
         internal static string Clock(TimeSpan t)

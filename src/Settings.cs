@@ -48,10 +48,12 @@ namespace Bean
         readonly ComboBox video, gif, gifColors, optimization, audio;
         readonly CheckBox quick, video60Fps, gifDither;
         readonly Button updates;
+        readonly ComboBox modifiers, captureKey;
+        readonly Func<Keys, bool> setShortcut;
 
-        public Settings(Preferences prefs)
+        public Settings(Preferences prefs, Func<Keys, bool> setShortcut = null)
         {
-            this.prefs = prefs;
+            this.prefs = prefs; this.setShortcut = setShortcut;
             Text = "Bean settings"; TopMost = true; StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false;
             ClientSize = new Size(Px(444), Px(315));
@@ -89,16 +91,37 @@ namespace Bean
                 Bounds = Box(16, 16, 380, 27), ForeColor = Paper };
             general.Controls.Add(quick);
             Caption(general, "Drag to record immediately. Esc returns to the panel.", Box(16, 43, 380, 24), 13, false).ForeColor = Muted;
-            Caption(general, App.DisplayName, Box(16, 90, 380, 26), 15, true);
+            Caption(general, "Capture shortcut", Box(16, 78, 126, 29), 15, true);
+            modifiers = ShortcutChoice(general, "Shortcut modifiers", Box(144, 78, 132, 29));
+            foreach (Keys value in CaptureShortcut.ModifierChoices) modifiers.Items.Add(value);
+            captureKey = ShortcutChoice(general, "Shortcut key", Box(282, 78, 55, 29));
+            for (int k = 1; k < 256; k++) if (CaptureShortcut.IsKey((Keys)k)) captureKey.Items.Add((Keys)k);
+            SelectShortcut(prefs.Shortcut);
+            ActionButton(general, "Default", Box(343, 77, 60, 29), delegate { SelectShortcut(CaptureShortcut.Default); }, "Restore Ctrl+Alt+B");
+            Caption(general, App.DisplayName, Box(16, 122, 204, 26), 15, true);
             string copyright = System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(Settings).Assembly.Location).LegalCopyright;
-            Caption(general, copyright, Box(16, 116, 380, 23), 13, false).ForeColor = Muted;
-            updates = ActionButton(general, "Check for updates", Box(16, 150, 155, 32), CheckUpdates, "Check GitHub for a newer Bean installer");
+            Caption(general, copyright, Box(16, 150, 210, 23), 13, false).ForeColor = Muted;
+            updates = ActionButton(general, "Check for updates", Box(240, 136, 155, 32), CheckUpdates, "Check GitHub for a newer Bean installer");
 
             tabs.SelectedTab = prefs.Gif ? animation : mp4;
             var cancel = ActionButton(this, "Cancel", Box(242, 269, 86, 34), Close, "Cancel changes");
             CancelButton = cancel;
             var save = ActionButton(this, "Save", Box(338, 269, 94, 34), SaveChoices, "Save settings");
             Accent(save, true); AcceptButton = save;
+        }
+
+        ComboBox ShortcutChoice(Control page, string name, Rectangle bounds)
+        {
+            var choice = new ComboBox { Bounds = bounds, DropDownStyle = ComboBoxStyle.DropDownList,
+                FormattingEnabled = true, AccessibleName = name };
+            choice.Format += delegate(object sender, ListControlConvertEventArgs e) { e.Value = CaptureShortcut.Label((Keys)e.ListItem); };
+            page.Controls.Add(choice); return choice;
+        }
+
+        void SelectShortcut(Keys chord)
+        {
+            modifiers.SelectedItem = chord & Keys.Modifiers;
+            captureKey.SelectedItem = chord & Keys.KeyCode;
         }
 
         void DrawTab(object sender, DrawItemEventArgs e)
@@ -157,6 +180,14 @@ namespace Bean
         }
         void SaveChoices()
         {
+            Keys chord = (Keys)modifiers.SelectedItem | (Keys)captureKey.SelectedItem;
+            if (chord != prefs.Shortcut && setShortcut != null && !setShortcut(chord))
+            {
+                MessageBox.Show(this, CaptureShortcut.Label(chord) + " is unavailable. Choose another capture shortcut.",
+                    "Bean shortcut", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            prefs.Shortcut = chord;
             prefs.VideoQuality = (Quality)video.SelectedIndex; prefs.GifQuality = (Quality)gif.SelectedIndex;
             prefs.GifColors = (int)gifColors.SelectedItem; prefs.GifDither = gifDither.Checked;
             prefs.Optimization = (GifOptimization)optimization.SelectedIndex;

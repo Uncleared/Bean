@@ -11,7 +11,8 @@ namespace Bean
         [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, Keys key);
         [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr window, int id);
         [DllImport("dwmapi.dll")] static extern int DwmFlush();
-        const int CaptureKey = 23;
+        int captureKeyId = 23;
+        Keys registeredShortcut;
         IntPtr captureKeyWindow;
         string captureShortcut;
         readonly Preferences prefs;
@@ -44,7 +45,7 @@ namespace Bean
             Controls.Add(format);
             ActionButton(this, "Settings", Box(10, 90, 105, 29), delegate
             {
-                using (var settings = new Settings(prefs)) settings.ShowDialog(this);
+                using (var settings = new Settings(prefs, TrySetShortcut)) settings.ShowDialog(this);
             }, "Quality and startup settings");
             message = Caption(this, "Ready", Box(124, 90, 134, 30), 13, false);
             message.ForeColor = Leaf;
@@ -58,7 +59,7 @@ namespace Bean
             trayMenu.Items.Add("Quit Bean", null, delegate { Quit(); });
             trayMenu.Opening += delegate(object sender, System.ComponentModel.CancelEventArgs e) { e.Cancel = selecting || !Enabled; };
             tray = new NotifyIcon { Icon = Icon, ContextMenuStrip = trayMenu, Text = "Bean", Visible = true };
-            tray.DoubleClick += delegate { if (!selecting && Enabled) ShowPanel(); };
+            tray.MouseClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) BringBack(); };
         }
         void OpenFolder()
         {
@@ -69,18 +70,30 @@ namespace Bean
         {
             base.OnHandleCreated(e);
             captureKeyWindow = Handle;
-            bool ok = RegisterHotKey(captureKeyWindow, CaptureKey, 0x4003, Keys.B);
-            captureShortcut = "Ctrl+Alt+B";
-            if (!ok)
-            {
-                ok = RegisterHotKey(captureKeyWindow, CaptureKey, 0x4007, Keys.B);
-                captureShortcut = ok ? "Ctrl+Alt+Shift+B" : "Shortcut unavailable";
-            }
+            if (!TrySetShortcut(prefs.Shortcut) && !TrySetShortcut(CaptureShortcut.Default) &&
+                !TrySetShortcut(CaptureShortcut.Default | Keys.Shift)) UpdateShortcutLabel();
+        }
+
+        internal bool TrySetShortcut(Keys chord)
+        {
+            if (!CaptureShortcut.Valid(chord)) return false;
+            if (registeredShortcut == chord) return true;
+            // Reserve the replacement before releasing the working shortcut.
+            int id = HotkeyAvailable ? (captureKeyId == 23 ? 24 : 23) : 23;
+            if (!RegisterHotKey(captureKeyWindow, id, CaptureShortcut.NativeModifiers(chord), chord & Keys.KeyCode)) return false;
+            if (HotkeyAvailable) UnregisterHotKey(captureKeyWindow, captureKeyId);
+            registeredShortcut = chord; captureKeyId = id;
+            UpdateShortcutLabel();
+            return true;
+        }
+
+        void UpdateShortcutLabel()
+        {
+            captureShortcut = HotkeyAvailable ? CaptureShortcut.Label(registeredShortcut) : "Shortcut unavailable";
             if (shortcut != null) shortcut.Text = captureShortcut;
-            HotkeyAvailable = ok;
             if (tray != null) tray.Text = "Bean · " + captureShortcut;
         }
-        internal bool HotkeyAvailable { get; private set; }
+        internal bool HotkeyAvailable { get { return registeredShortcut != Keys.None; } }
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
@@ -88,7 +101,11 @@ namespace Bean
             if (!silentStart && prefs.QuickCapture) BeginInvoke((Action)SelectRegion);
         }
         protected override void OnHandleDestroyed(EventArgs e)
-        { UnregisterHotKey(captureKeyWindow, CaptureKey); base.OnHandleDestroyed(e); }
+        {
+            if (HotkeyAvailable) UnregisterHotKey(captureKeyWindow, captureKeyId);
+            registeredShortcut = Keys.None;
+            base.OnHandleDestroyed(e);
+        }
         void ShowPanel()
         {
             background = false;
@@ -124,8 +141,7 @@ namespace Bean
         {
             if (current == null && !selecting && Enabled)
             {
-                background = false;
-                if (prefs.QuickCapture) SelectRegion(); else ShowPanel();
+                ShowPanel();
                 return;
             }
             var target = current ?? Form.ActiveForm ?? this;
@@ -135,7 +151,7 @@ namespace Bean
         }
         protected override void WndProc(ref Message m)
         {
-            if (m.Msg == 0x312 && m.WParam.ToInt32() == CaptureKey)
+            if (m.Msg == 0x312 && HotkeyAvailable && m.WParam.ToInt32() == captureKeyId)
             {
                 if (bar != null) bar.StartWhenReady();
                 else if (!selecting) BeginInvoke((Action)SelectRegion);
@@ -151,7 +167,7 @@ namespace Bean
             {
                 Hide(); DwmFlush();
                 Rectangle region;
-                using (var picker = new Picker(prefs))
+                using (var picker = new Picker(prefs, TrySetShortcut))
                 {
                     current = picker;
                     if (picker.ShowDialog() != DialogResult.OK) return;

@@ -63,6 +63,7 @@ namespace Bean
         public int GifColors = 256;
         public bool GifDither = true;
         public AudioQuality Audio = AudioQuality.Compact;
+        public Keys Shortcut = CaptureShortcut.Default;
         public GifOptimization Optimization = GifOptimization.Balanced;
         public Preferences() : this(defaultPath) { }
         internal Preferences(string path)
@@ -82,6 +83,8 @@ namespace Bean
             if (lines.Length > 8 && Enum.TryParse(lines[8], true, out saved) && Enum.IsDefined(typeof(GifOptimization), saved)) Optimization = saved;
             AudioQuality audio;
             if (lines.Length > 9 && Enum.TryParse(lines[9], true, out audio) && Enum.IsDefined(typeof(AudioQuality), audio)) Audio = audio;
+            int chord;
+            if (lines.Length > 10 && int.TryParse(lines[10], out chord) && CaptureShortcut.Valid((Keys)chord)) Shortcut = (Keys)chord;
         }
         static Quality ParseQuality(string value)
         {
@@ -96,7 +99,7 @@ namespace Bean
                 string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try
                 {
-                    File.WriteAllLines(temp, new string[] { Gif ? "gif" : "mp4", Folder, VideoQuality.ToString(), GifQuality.ToString(), QuickCapture ? "quick" : "panel", Video60Fps ? "60" : "preset", GifColors.ToString(), GifDither ? "dither" : "plain", Optimization.ToString(), Audio.ToString() });
+                    File.WriteAllLines(temp, new string[] { Gif ? "gif" : "mp4", Folder, VideoQuality.ToString(), GifQuality.ToString(), QuickCapture ? "quick" : "panel", Video60Fps ? "60" : "preset", GifColors.ToString(), GifDither ? "dither" : "plain", Optimization.ToString(), Audio.ToString(), ((int)Shortcut).ToString() });
                     if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
                 }
                 finally { if (File.Exists(temp)) File.Delete(temp); }
@@ -238,9 +241,10 @@ namespace Bean
         Point anchor, current;
         bool dragging;
         public Rectangle Selection { get; private set; }
-        public Picker(Preferences prefs)
+        readonly Func<Keys, bool> setShortcut;
+        public Picker(Preferences prefs, Func<Keys, bool> setShortcut = null)
         {
-            this.prefs = prefs;
+            this.prefs = prefs; this.setShortcut = setShortcut;
             Rectangle all = SystemInformation.VirtualScreen;
             Bounds = all; TopMost = true; DoubleBuffered = true; Cursor = Cursors.Cross;
             desktop = new Bitmap(all.Width, all.Height);
@@ -265,7 +269,7 @@ namespace Bean
         void ShowSettings()
         {
             ReleaseEscape();
-            try { using (var settings = new Settings(prefs)) settings.ShowDialog(this); }
+            try { using (var settings = new Settings(prefs, setShortcut)) settings.ShowDialog(this); }
             finally { UpdateInstruction(); WatchEscape(); }
         }
         void PickFolder()

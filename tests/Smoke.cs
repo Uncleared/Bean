@@ -64,7 +64,8 @@ namespace Bean
                     {
                         if (home.Visible || picker != null || !home.HotkeyAvailable || !EscapeAvailable(handle))
                             throw new Exception("Background listener is not idle.");
-                        step++; SendMessage(handle, 0x312, (IntPtr)23, IntPtr.Zero);
+                        int id = step == 0 ? 23 : 24;
+                        step++; SendMessage(handle, 0x312, (IntPtr)id, IntPtr.Zero);
                     }
                     else if ((step == 1 || step == 4) && picker != null)
                     {
@@ -73,8 +74,16 @@ namespace Bean
                     else if (step == 2 && picker == null)
                     {
                         if (home.Visible) throw new Exception("Hidden capture exposed the panel after Escape.");
-                        prefs.QuickCapture = false;
                         home.BringBack();
+                        var chord = Keys.Control | Keys.Alt | Keys.F8;
+                        if (!home.TrySetShortcut(chord)) throw new Exception("Could not change capture shortcut.");
+                        if (!RegisterHotKey(handle, 96, 0x4003, Keys.F9)) throw new Exception("Conflict fixture unavailable.");
+                        try
+                        {
+                            if (home.TrySetShortcut(Keys.Control | Keys.Alt | Keys.F9) || !home.TrySetShortcut(chord))
+                                throw new Exception("Conflicting shortcut displaced working binding.");
+                        }
+                        finally { UnregisterHotKey(handle, 96); }
                         if (!home.Visible) throw new Exception("Manual launch failed to reopen the panel.");
                         home.Close();
                         if (home.IsDisposed || home.Visible) throw new Exception("Closing the panel stopped the listener.");
@@ -324,7 +333,7 @@ namespace Bean
             string path = Path.Combine(folder, "preferences.txt");
             File.WriteAllLines(path, new string[] { "gif", folder });
             var prefs = new Preferences(path);
-            if (prefs.Audio != AudioQuality.Compact || prefs.Optimization != GifOptimization.Balanced || prefs.GifColors != 256 || !prefs.GifDither || prefs.Video60Fps || !prefs.QuickCapture || !prefs.Gif || prefs.Folder != folder || prefs.VideoQuality != Quality.Balanced)
+            if (prefs.Shortcut != CaptureShortcut.Default || prefs.Audio != AudioQuality.Compact || prefs.Optimization != GifOptimization.Balanced || prefs.GifColors != 256 || !prefs.GifDither || prefs.Video60Fps || !prefs.QuickCapture || !prefs.Gif || prefs.Folder != folder || prefs.VideoQuality != Quality.Balanced)
                 throw new Exception("Legacy preferences failed to load.");
             using (var settings = new Settings(prefs))
             {
@@ -343,6 +352,8 @@ namespace Bean
                         gif.Controls.OfType<CheckBox>().Single().Checked = false;
                         tabs.SelectedTab = general;
                         general.Controls.OfType<CheckBox>().Single().Checked = false;
+                        general.Controls.OfType<ComboBox>().Single(b => b.AccessibleName == "Shortcut modifiers").SelectedItem = Keys.Control | Keys.Shift;
+                        general.Controls.OfType<ComboBox>().Single(b => b.AccessibleName == "Shortcut key").SelectedItem = Keys.F8;
                         tabs.SelectedTab = mp4;
                         var videoChoices = mp4.Controls.OfType<ComboBox>();
                         videoChoices.Single(b => b.AccessibleName == "MP4 audio").SelectedIndex = (int)AudioQuality.High;
@@ -369,7 +380,7 @@ namespace Bean
                 if (prefs.Gif || !prefs.Video60Fps || prefs.GifDither) throw new Exception("Cancel applied pending tab edits.");
             }
             var restored = new Preferences(path);
-            if (restored.Audio != AudioQuality.High || restored.Optimization != GifOptimization.Strong || restored.GifColors != 128 || restored.GifDither || !restored.Video60Fps || restored.QuickCapture || restored.VideoQuality != Quality.High || restored.GifQuality != Quality.Small ||
+            if (restored.Shortcut != (Keys.Control | Keys.Shift | Keys.F8) || restored.Audio != AudioQuality.High || restored.Optimization != GifOptimization.Strong || restored.GifColors != 128 || restored.GifDither || !restored.Video60Fps || restored.QuickCapture || restored.VideoQuality != Quality.High || restored.GifQuality != Quality.Small ||
                 !restored.Gif || restored.Folder != folder) throw new Exception("Settings failed to round trip.");
             foreach (Quality quality in Enum.GetValues(typeof(Quality)))
             {
@@ -429,6 +440,7 @@ namespace Bean
                         FormatOption(home, "MP4").PerformClick();
                         if (new Preferences(Path.Combine(folder, "new-user.txt")).Gif) throw new Exception("MP4 selection was not saved.");
                         step++; home.BringBack();
+                        SendMessage(home.Handle, 0x312, (IntPtr)23, IntPtr.Zero);
                     }
                     else if (step == 2 && picker != null && picker.Visible)
                     {
