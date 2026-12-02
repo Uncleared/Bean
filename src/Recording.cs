@@ -107,7 +107,7 @@ namespace Bean
         [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint milliseconds);
         [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint milliseconds);
 
-        public Task Start(Rectangle region, bool gif, string folder, Quality quality, bool video60Fps, int gifColors, bool gifDither)
+        public Task Start(Rectangle region, bool gif, string folder, Quality quality, bool video60Fps, int gifColors, bool gifDither, GifOptimization optimization)
         {
             string name = "Bean " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss") + " " + Guid.NewGuid().ToString("N").Substring(0, 8);
             string ext = gif ? ".gif" : ".mp4";
@@ -121,7 +121,7 @@ namespace Bean
                 int fps = preset.FrameRate(gif, video60Fps);
                 long interval = TimeSpan.TicksPerSecond / fps;
                 using (var frame = new DesktopFrame(region, size))
-                using (var encoder = gif ? (IFrames)new GifWriter(PartialPath, size, gifColors, gifDither) : new Mp4Writer(PartialPath, size, fps, preset.Bitrate(size)))
+                using (var encoder = gif ? (IFrames)new GifWriter(PartialPath, size, gifColors, gifDither, optimization) : new Mp4Writer(PartialPath, size, fps, preset.Bitrate(size)))
                 {
                     frame.Grab();
                     lock (gate) { ready = true; if (!paused && !stopping) clock.Start(); }

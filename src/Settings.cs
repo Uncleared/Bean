@@ -44,7 +44,7 @@ namespace Bean
     sealed class Settings : BeanForm
     {
         readonly Preferences prefs;
-        readonly ComboBox video, gif, gifColors;
+        readonly ComboBox video, gif, gifColors, optimization;
         readonly CheckBox quick, video60Fps, gifDither;
 
         public Settings(Preferences prefs)
@@ -52,7 +52,7 @@ namespace Bean
             this.prefs = prefs;
             Text = "Bean settings"; TopMost = true; StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false;
-            ClientSize = new Size(Px(420), Px(434));
+            ClientSize = new Size(Px(420), Px(480));
             video60Fps = new CheckBox { Text = "Record MP4 at 60 fps", Checked = prefs.Video60Fps,
                 Bounds = Box(16, 70, 388, 27), ForeColor = Paper };
             Controls.Add(video60Fps);
@@ -64,18 +64,28 @@ namespace Bean
             gifColors.SelectedItem = prefs.GifColors; Controls.Add(gifColors);
             gifDither = new CheckBox { Text = "Dither GIF gradients", Checked = prefs.GifDither, Bounds = Box(16, 219, 388, 30), ForeColor = Paper };
             Controls.Add(gifDither);
+            Caption(this, "Optimization", Box(16, 254, 118, 31), 15, true);
+            optimization = new ComboBox { Bounds = Box(140, 254, 264, 30), DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "GIF optimization" };
+            optimization.Items.AddRange(new object[] { "Full detail", "Light", "Balanced", "Strong", "Smallest" });
+            optimization.SelectedIndex = (int)prefs.Optimization;
+            Controls.Add(optimization);
+            var hint = Caption(this, "", Box(16, 282, 388, 27), 13, false);
+            hint.ForeColor = Muted;
+            string[] hints = { "Keep every colour difference after palette encoding.", "Keep fine texture with gentle compression.", "Balance colour detail and upload size.", "Trade subtle colour differences for smaller files.", "Smooth low-contrast textures for the smallest uploads." };
+            optimization.SelectedIndexChanged += delegate { hint.Text = hints[optimization.SelectedIndex]; };
+            hint.Text = hints[optimization.SelectedIndex];
             quick = new CheckBox { Text = "Quick capture on open", Checked = prefs.QuickCapture,
-                Bounds = Box(16, 274, 385, 26), ForeColor = Paper };
+                Bounds = Box(16, 320, 385, 26), ForeColor = Paper };
             Controls.Add(quick);
-            Caption(this, "Drag to record immediately. Esc returns to the panel.", Box(16, 300, 390, 24), 13, false).ForeColor = Muted;
-            var updates = ActionButton(this, "Check for updates", Box(16, 341, 155, 32), CheckUpdates, "Check GitHub for a newer Bean installer");
+            Caption(this, "Drag to record immediately. Esc returns to the panel.", Box(16, 346, 390, 24), 13, false).ForeColor = Muted;
+            var updates = ActionButton(this, "Check for updates", Box(16, 387, 155, 32), CheckUpdates, "Check GitHub for a newer Bean installer");
             updates.Name = "updates";
-            Caption(this, App.DisplayName, Box(183, 334, 221, 22), 14, true);
+            Caption(this, App.DisplayName, Box(183, 380, 221, 22), 14, true);
             string copyright = System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(Settings).Assembly.Location).LegalCopyright;
-            Caption(this, copyright, Box(183, 356, 221, 24), 13, false).ForeColor = Muted;
-            var cancel = ActionButton(this, "Cancel", Box(216, 388, 86, 34), Close, "Cancel changes");
+            Caption(this, copyright, Box(183, 402, 221, 24), 13, false).ForeColor = Muted;
+            var cancel = ActionButton(this, "Cancel", Box(216, 434, 86, 34), Close, "Cancel changes");
             CancelButton = cancel;
-            var save = ActionButton(this, "Save", Box(310, 388, 94, 34), SaveChoices, "Save settings");
+            var save = ActionButton(this, "Save", Box(310, 434, 94, 34), SaveChoices, "Save settings");
             Accent(save, true); AcceptButton = save;
         }
         ComboBox QualityChoice(string label, int y, Quality initial, bool isGif)
@@ -119,6 +129,7 @@ namespace Bean
         {
             prefs.VideoQuality = (Quality)video.SelectedIndex; prefs.GifQuality = (Quality)gif.SelectedIndex;
             prefs.GifColors = (int)gifColors.SelectedItem; prefs.GifDither = gifDither.Checked;
+            prefs.Optimization = (GifOptimization)optimization.SelectedIndex;
             prefs.Video60Fps = video60Fps.Checked;
             prefs.QuickCapture = quick.Checked; prefs.Save(); DialogResult = DialogResult.OK;
         }

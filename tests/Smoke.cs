@@ -168,12 +168,57 @@ namespace Bean
                     }
             }
         }
+        static void CheckGifOptimization(string folder)
+        {
+            var size = new Size(257, 129);
+            var random = new Random(209);
+            using (var frame = new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb))
+            {
+                // An exact 256-colour image exercises dictionary growth, clearing and odd edge tiles.
+                for (int y = 0; y < size.Height; y++)
+                    for (int x = 0; x < size.Width; x++)
+                    {
+                        int v = random.Next(256);
+                        frame.SetPixel(x, y, Color.FromArgb(v, v, v));
+                    }
+                foreach (GifOptimization level in Enum.GetValues(typeof(GifOptimization)))
+                {
+                    string path = Path.Combine(folder, "opt-" + level + ".gif");
+                    using (var input = frame.Clone(new Rectangle(Point.Empty, size), frame.PixelFormat))
+                    using (var writer = new GifWriter(path, size, 256, true, level))
+                    {
+                        writer.Write(input, 0, 1000000);
+                        input.SetPixel(0, 0, Color.Red); input.SetPixel(256, 128, Color.Lime);
+                        writer.Write(input, 1000000, 1000000);
+                        writer.Write(input, 2000000, 1000000);
+                        writer.Finish();
+                    }
+                    using (var gif = new Bitmap(path))
+                    {
+                        if (gif.GetFrameCount(System.Drawing.Imaging.FrameDimension.Time) != 2)
+                            throw new Exception("Identical frames were not merged at " + level);
+                        var delays = gif.GetPropertyItem(0x5100).Value;
+                        if (BitConverter.ToInt32(delays, 0) != 10 || BitConverter.ToInt32(delays, 4) != 20)
+                            throw new Exception("Incorrect GIF timing at " + level);
+                        if (level == GifOptimization.FullDetail)
+                            for (int y = 0; y < size.Height; y++)
+                                for (int x = 0; x < size.Width; x++)
+                                    if (gif.GetPixel(x, y) != frame.GetPixel(x, y)) throw new Exception("LZW round trip failed");
+                        Color center = gif.GetPixel(128, 64);
+                        gif.SelectActiveFrame(System.Drawing.Imaging.FrameDimension.Time, 1);
+                        if (gif.GetPixel(128, 64) != center || gif.GetPixel(0, 0).ToArgb() != Color.Red.ToArgb() ||
+                            gif.GetPixel(256, 128).ToArgb() != Color.Lime.ToArgb()) throw new Exception("Incorrect GIF patch at " + level);
+                    }
+                }
+            }
+        }
+
         static void CheckOptions(string folder)
         {
             string path = Path.Combine(folder, "preferences.txt");
             File.WriteAllLines(path, new string[] { "gif", folder });
             var prefs = new Preferences(path);
-            if (prefs.GifColors != 256 || !prefs.GifDither || prefs.Video60Fps || !prefs.QuickCapture || !prefs.Gif || prefs.Folder != folder || prefs.VideoQuality != Quality.Balanced)
+            if (prefs.Optimization != GifOptimization.Balanced || prefs.GifColors != 256 || !prefs.GifDither || prefs.Video60Fps || !prefs.QuickCapture || !prefs.Gif || prefs.Folder != folder || prefs.VideoQuality != Quality.Balanced)
                 throw new Exception("Legacy preferences failed to load.");
             using (var settings = new Settings(prefs))
             {
@@ -184,6 +229,7 @@ namespace Bean
                         var combos = settings.Controls.OfType<ComboBox>();
                         combos.Single(b => b.AccessibleName == "MP4 quality").SelectedIndex = (int)Quality.High;
                         combos.Single(b => b.AccessibleName == "GIF colours").SelectedItem = 128;
+                        combos.Single(b => b.AccessibleName == "GIF optimization").SelectedIndex = (int)GifOptimization.Strong;
                         settings.Controls.OfType<CheckBox>().Single(b => b.Text == "Dither GIF gradients").Checked = false;
                         combos.Single(b => b.AccessibleName == "GIF quality").SelectedIndex = (int)Quality.Small;
                         settings.Controls.OfType<CheckBox>().Single(b => b.Text == "Quick capture on open").Checked = false;
@@ -194,7 +240,7 @@ namespace Bean
                 if (settings.ShowDialog() != DialogResult.OK) throw new Exception("Settings failed to save.");
             }
             var restored = new Preferences(path);
-            if (restored.GifColors != 128 || restored.GifDither || !restored.Video60Fps || restored.QuickCapture || restored.VideoQuality != Quality.High || restored.GifQuality != Quality.Small ||
+            if (restored.Optimization != GifOptimization.Strong || restored.GifColors != 128 || restored.GifDither || !restored.Video60Fps || restored.QuickCapture || restored.VideoQuality != Quality.High || restored.GifQuality != Quality.Small ||
                 !restored.Gif || restored.Folder != folder) throw new Exception("Settings failed to round trip.");
             foreach (Quality quality in Enum.GetValues(typeof(Quality)))
             {
@@ -294,7 +340,7 @@ namespace Bean
                     var region = new Rectangle(pattern.Left + 16, pattern.Top + 16, 288, 160);
                     if (args.Length > 1 && args[1] == "quick")
                     {
-                        CheckGifColours(args[0]); CheckOptions(args[0]); CheckQuickCapture(args[0], region); return 0;
+                        CheckGifColours(args[0]); CheckGifOptimization(args[0]); CheckOptions(args[0]); CheckQuickCapture(args[0], region); return 0;
                     }
                     foreach (bool gif in new bool[] { false, true })
                     {

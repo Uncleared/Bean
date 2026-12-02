@@ -2,7 +2,6 @@ using System;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Bean
@@ -11,19 +10,32 @@ namespace Bean
     {
         readonly BinaryWriter file;
         readonly Size size;
-        readonly int[] pixels;
+        readonly int[] pixels, smoothed;
         readonly bool[] changed;
         readonly int colorLimit;
         readonly bool dither;
+        readonly GifLzw lzw = new GifLzw();
+        readonly int motionTolerance, paletteTolerance, tileTolerance;
         readonly AdaptivePalette palette = new AdaptivePalette();
         long priorDelayOffset = -1;
         int priorDelay;
 
-        public GifWriter(string path, Size size, int colorLimit = 256, bool dither = true)
+        public GifWriter(string path, Size size, int colorLimit = 256, bool dither = true, GifOptimization optimization = GifOptimization.FullDetail)
         {
             if (colorLimit != 64 && colorLimit != 128 && colorLimit != 256) throw new ArgumentOutOfRangeException("colorLimit");
             this.size = size; this.colorLimit = colorLimit; this.dither = dither;
+            switch (optimization)
+            {
+                case GifOptimization.Light: motionTolerance = 2; paletteTolerance = 5; break;
+                case GifOptimization.Balanced: motionTolerance = 3; paletteTolerance = 6; break;
+                case GifOptimization.Strong: motionTolerance = 7; paletteTolerance = 12; tileTolerance = 30; break;
+                case GifOptimization.Smallest:
+                    motionTolerance = 18; paletteTolerance = 32; tileTolerance = 60; break;
+                case GifOptimization.FullDetail: break;
+                default: throw new ArgumentOutOfRangeException("optimization");
+            }
             pixels = new int[size.Width * size.Height]; changed = new bool[pixels.Length];
+            if (tileTolerance > 0) smoothed = new int[pixels.Length];
             file = new BinaryWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read), Encoding.ASCII);
             try
             {
@@ -38,6 +50,15 @@ namespace Bean
             catch { file.Dispose(); throw; }
         }
 
+        bool Changed(int oldRgb, int rgb)
+        {
+            if (oldRgb == rgb) return false;
+            if (motionTolerance == 0) return true;
+            return Math.Abs((oldRgb >> 16) - (rgb >> 16)) > motionTolerance ||
+                   Math.Abs(((oldRgb >> 8) & 255) - ((rgb >> 8) & 255)) > motionTolerance ||
+                   Math.Abs((oldRgb & 255) - (rgb & 255)) > motionTolerance;
+        }
+
         unsafe Rectangle ReadChanges(Bitmap frame, out int count)
         {
             bool first = priorDelayOffset < 0;
@@ -46,13 +67,15 @@ namespace Bean
             var bits = frame.LockBits(new Rectangle(Point.Empty, size), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
             try
             {
+                if (smoothed != null) GifSmoothing.Copy(bits.Scan0, bits.Stride, size, smoothed, tileTolerance);
                 for (int y = 0; y < size.Height; y++)
                 {
                     int* row = (int*)((byte*)bits.Scan0 + y * bits.Stride);
                     for (int x = 0; x < size.Width; x++)
                     {
-                        int pos = y * size.Width + x, rgb = row[x] & 0xffffff;
-                        changed[pos] = first || pixels[pos] != rgb;
+                        int pos = y * size.Width + x, rgb = smoothed == null ? row[x] & 0xffffff : smoothed[pos];
+                        // Keep the last accepted source value so slow fades accumulate.
+                        changed[pos] = first || Changed(pixels[pos], rgb);
                         if (!changed[pos]) continue;
                         pixels[pos] = rgb; count++;
                         left = Math.Min(left, x); right = Math.Max(right, x);
@@ -62,6 +85,25 @@ namespace Bean
             }
             finally { frame.UnlockBits(bits); }
             return count == 0 ? Rectangle.Empty : Rectangle.FromLTRB(left, top, right + 1, bottom + 1);
+        }
+
+        unsafe void FillOpaquePatch(Bitmap frame, Rectangle rect)
+        {
+            var bits = frame.LockBits(rect, ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
+            try
+            {
+                for (int y = 0; y < rect.Height; y++)
+                {
+                    int* row = (int*)((byte*)bits.Scan0 + y * bits.Stride);
+                    int pos = (rect.Y + y) * size.Width + rect.X;
+                    for (int x = 0; x < rect.Width; x++, pos++)
+                    {
+                        pixels[pos] = smoothed == null ? row[x] & 0xffffff : smoothed[pos];
+                        changed[pos] = true;
+                    }
+                }
+            }
+            finally { frame.UnlockBits(bits); }
         }
 
         public void Write(Bitmap frame, long time, long duration)
@@ -79,6 +121,14 @@ namespace Bean
             }
             else
             {
+                int area = rect.Width * rect.Height;
+                // In busy scenes a speckled transparency mask costs bits and consumes
+                // a palette entry. A dense opaque rectangle can keep all 256 colours.
+                if (paletteTolerance > 0 && count < area && count * (smoothed == null ? 4 : 2) >= area)
+                {
+                    FillOpaquePatch(frame, rect);
+                    count = area;
+                }
                 var patch = GifPatch.Create(pixels, changed, size.Width, rect, count, colorLimit, dither, palette);
                 WritePatch(rect, patch, (int)Math.Min(delay, 65535));
                 delay -= priorDelay;
@@ -100,52 +150,32 @@ namespace Bean
 
         void WritePatch(Rectangle rect, GifPatch patch, int delay)
         {
-            using (var bitmap = new Bitmap(rect.Width, rect.Height, PixelFormat.Format8bppIndexed))
-            using (var memory = new MemoryStream())
+            int tableBits = 0;
+            while ((2 << tableBits) < patch.Colors.Count) tableBits++;
+            int minimumWidth = Math.Max(2, tableBits + 1);
+            byte[] data = lzw.Compress(patch, minimumWidth, 0);
+            if (paletteTolerance > 0 && patch.Colors.Count > 1 && patch.Indices.Length >= 16)
             {
-                var colors = bitmap.Palette;
-                for (int i = 0; i < patch.Colors.Count; i++) colors.Entries[i] = Color.FromArgb(unchecked((int)0xff000000) | patch.Colors[i]);
-                bitmap.Palette = colors;
-                var bits = bitmap.LockBits(new Rectangle(Point.Empty, rect.Size), ImageLockMode.WriteOnly, bitmap.PixelFormat);
-                try
-                {
-                    for (int y = 0; y < rect.Height; y++)
-                        Marshal.Copy(patch.Indices, y * rect.Width, IntPtr.Add(bits.Scan0, y * bits.Stride), rect.Width);
-                }
-                finally { bitmap.UnlockBits(bits); }
-                // Reuse GDI+'s LZW compression; extract only this image's palette and payload.
-                bitmap.Save(memory, ImageFormat.Gif);
-                byte[] gif = memory.GetBuffer();
-                int globalLength = (gif[10] & 128) == 0 ? 0 : 3 << ((gif[10] & 7) + 1);
-                int p = 13 + globalLength;
-                while (gif[p] == 0x21)
-                {
-                    p += 2; while (gif[p] != 0) p += 1 + gif[p]; p++;
-                }
-                if (gif[p] != 0x2c) throw new InvalidDataException("Windows returned an invalid GIF frame.");
-                int flags = gif[p + 9];
-                int table = (flags & 128) == 0 ? 13 : p + 10;
-                int originalBits = ((flags & 128) == 0 ? gif[10] : flags) & 7;
-                int tableBits = 0;
-                while ((2 << tableBits) < patch.Colors.Count) tableBits++;
-                // The indexed GDI+ encoder preserves index order. Verify before trimming its padding.
-                for (int i = 0; i < patch.Colors.Count; i++)
-                {
-                    int offset = table + i * 3;
-                    if (i >= (2 << originalBits) || (gif[offset] << 16 | gif[offset + 1] << 8 | gif[offset + 2]) != patch.Colors[i])
-                        throw new InvalidDataException("Windows changed the indexed GIF palette.");
-                }
-                WriteControl(delay, patch.TransparentIndex);
-                file.Write((byte)0x2c);
-                file.Write((ushort)rect.X); file.Write((ushort)rect.Y);
-                file.Write((ushort)rect.Width); file.Write((ushort)rect.Height);
-                file.Write((byte)(0x80 | (flags & 0x40) | tableBits));
-                file.Write(gif, table, 3 * (2 << tableBits));
-                int start = p + 10 + ((flags & 128) == 0 ? 0 : 3 * (2 << originalBits));
-                int end = start + 1;
-                while (gif[end] != 0) end += gif[end] + 1;
-                file.Write(gif, start, end + 1 - start);
+                byte[] candidate = lzw.Compress(patch, minimumWidth, paletteTolerance);
+                if (candidate.Length < data.Length) data = candidate;
             }
+            WriteControl(delay, patch.TransparentIndex);
+            file.Write((byte)0x2c);
+            file.Write((ushort)rect.X); file.Write((ushort)rect.Y);
+            file.Write((ushort)rect.Width); file.Write((ushort)rect.Height);
+            file.Write((byte)(0x80 | tableBits));
+            for (int i = 0; i < (2 << tableBits); i++)
+            {
+                int rgb = i < patch.Colors.Count ? patch.Colors[i] : 0;
+                file.Write((byte)(rgb >> 16)); file.Write((byte)(rgb >> 8)); file.Write((byte)rgb);
+            }
+            file.Write((byte)minimumWidth);
+            for (int offset = 0; offset < data.Length; offset += 255)
+            {
+                int length = Math.Min(255, data.Length - offset);
+                file.Write((byte)length); file.Write(data, offset, length);
+            }
+            file.Write((byte)0);
         }
         public void Finish() { file.Write((byte)0x3b); file.Flush(); }
         public void Dispose() { file.Dispose(); }

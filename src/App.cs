@@ -56,6 +56,7 @@ namespace Bean
         public bool Video60Fps;
         public int GifColors = 256;
         public bool GifDither = true;
+        public GifOptimization Optimization = GifOptimization.Balanced;
         public Preferences() : this(defaultPath) { }
         internal Preferences(string path)
         {
@@ -70,6 +71,8 @@ namespace Bean
             Video60Fps = lines.Length > 5 && lines[5] == "60";
             if (lines.Length > 6 && (lines[6] == "64" || lines[6] == "128")) GifColors = int.Parse(lines[6]);
             GifDither = lines.Length <= 7 || lines[7] != "plain";
+            GifOptimization saved;
+            if (lines.Length > 8 && Enum.TryParse(lines[8], true, out saved) && Enum.IsDefined(typeof(GifOptimization), saved)) Optimization = saved;
         }
         static Quality ParseQuality(string value)
         {
@@ -84,7 +87,7 @@ namespace Bean
                 string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try
                 {
-                    File.WriteAllLines(temp, new string[] { Gif ? "gif" : "mp4", Folder, VideoQuality.ToString(), GifQuality.ToString(), QuickCapture ? "quick" : "panel", Video60Fps ? "60" : "preset", GifColors.ToString(), GifDither ? "dither" : "plain" });
+                    File.WriteAllLines(temp, new string[] { Gif ? "gif" : "mp4", Folder, VideoQuality.ToString(), GifQuality.ToString(), QuickCapture ? "quick" : "panel", Video60Fps ? "60" : "preset", GifColors.ToString(), GifDither ? "dither" : "plain", Optimization.ToString() });
                     if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
                 }
                 finally { if (File.Exists(temp)) File.Delete(temp); }

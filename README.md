@@ -41,7 +41,19 @@ Open **Settings** on the picker or the floating panel. MP4 and GIF each remember
 | Balanced (default) | 1280 px, 20 fps, up to 1.8 Mbps target | 640 px, 10 fps |
 | High quality | 1920 px, 30 fps, up to 5.5 Mbps target | 960 px, 15 fps |
 
-GIF colours are chosen from the captured image. **Settings → GIF colours** sets the maximum local palette size to 64, 128, or 256. The default is **256**. **Dither GIF gradients** is on by default to soften bands in shading. Turn it off for cleaner flat textures or less grain. Captures that fit the colour budget keep their exact colours. Lower colour counts can reduce upload size.
+GIF colours are chosen from the captured image. **Settings → GIF colours** sets the maximum local palette size to 64, 128, or 256. The default is **256**. **Dither GIF gradients** is on by default to soften bands in shading. Turn it off for cleaner flat textures or less grain. Lower colour counts can reduce upload size.
+
+**Settings → Optimization** controls how closely Bean reproduces the image after choosing a GIF palette. **Balanced** is the default. All five levels use the same selected colour budget, capture dimensions and target frame rate.
+
+| GIF optimization | What to expect |
+| --- | --- |
+| Full detail | Preserve every palette index. Artwork that fits the palette keeps its exact colours. |
+| Light | Preserve fine textures and most subtle colour changes. |
+| Balanced | Compress slight changes and similar colours more aggressively for everyday sharing. |
+| Strong | Smooth low-contrast texture and reuse more similar colours for smaller uploads. |
+| Smallest | Allow more smoothing and larger colour differences. Fine textures and shallow gradients can look flatter. |
+
+Bean crops each update to the changed area and combines repeated frames while preserving their display time. The lossy levels can reuse similar colours in the GIF compression dictionary. Everything runs locally as you record.
 
 Enable **Settings → Record MP4 at 60 fps** to use a 60 fps target with any MP4 quality preset. The preset still controls resolution and bitrate. Actual capture speed depends on the selected area and available CPU. With the option off, Bean uses the frame rates in the table.
 
