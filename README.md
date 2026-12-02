@@ -1,43 +1,51 @@
 # Bean
 
-Bean is a small Windows screen recorder. Bean opens as a small, movable panel above your other windows. Choose an area, arrange your screen, and press **Start** when you want the clip to begin. Click **Finish** to save the clip. The name is a playful nod to the Cantonese word for image.
+Bean is a small Windows screen recorder. Open it, drag the area you want to show, and release to start recording. Clips save locally as MP4 or GIF. The name is a playful nod to the Cantonese word for image.
 
-**[Download Bean.exe for Windows x64](https://github.com/Uncleared/Bean/releases/latest/download/Bean.exe)** · [All releases](https://github.com/Uncleared/Bean/releases)
+**[Install Bean for Windows x64](https://github.com/Uncleared/Bean/releases/latest/download/Bean-Setup.msi)** · [Portable EXE](https://github.com/Uncleared/Bean/releases/latest/download/Bean.exe) · [Releases](https://github.com/Uncleared/Bean/releases)
 
-The download is a standalone executable for Windows 10 version 2004 or later and Windows 11. It uses the H.264 encoder included with Windows. Windows N editions need the Media Feature Pack for MP4.
+## Install and update
+
+Run **Bean-Setup.msi** to install for your Windows account. Open Bean from the Start menu or desktop. In **Settings → Check for updates**, Bean checks its GitHub release and offers to open the newer installer in your browser. Run the downloaded MSI to upgrade in place. Preferences and recordings carry over. You can uninstall Bean from Windows Installed apps.
+
+Bean supports 64-bit Windows 10 version 2004 or later and Windows 11. Windows N editions need the Media Feature Pack for MP4.
 
 ## Record a clip
 
-1. Open **Bean.exe**. The panel opens near the upper-right corner of your display. Drag its title bar to move it.
-2. Click **Record** or press **Ctrl+Alt+B** from another app while Bean is running.
-3. Choose **MP4** or **GIF**, then drag around the area you want. **Folder…** changes the destination (initially **Videos\Bean**).
-4. The outline and **Area ready** bar stay on your live desktop. Arrange your windows. Click **Start**, or press **Ctrl+Alt+B** again, to begin recording. **Esc** clears the marquee and returns to the floating panel. Click **Record** or press **Ctrl+Alt+B** whenever you want to select again.
-5. Use **Pause**, **Resume**, and **✓ Finish** during recording. The launcher then offers **Play last clip**, **Open folder**, and **Record**.
+1. Open Bean and choose **MP4** or **GIF** in the area picker. **Folder…** sets the save location (initially **Videos\Bean**).
+2. Drag a rectangle. Releasing the mouse starts recording. **Esc** during selection cancels and returns to the floating panel.
+3. Click **Pause**, **Resume**, or **Finish**. With quick capture on, **Esc** during recording finishes and saves the clip. The floating panel then offers **Open folder**, **Play last clip**, and **Record**.
+4. Click **Record** or use the capture shortcut shown on the panel to select again.
+
+Turn off **Quick capture on open** in **Settings** if you prefer to open at the panel, choose an area, and click **Start** after arranging your screen.
 
 | Action | Shortcut |
 | --- | --- |
-| Select an area from the launcher or another app | Ctrl+Alt+B |
+| Select an area while Bean is running | Ctrl+Alt+B (Ctrl+Alt+Shift+B if the preferred shortcut is in use) |
 | Choose MP4 or GIF in the picker | M or G |
 | Select the display under the pointer | Ctrl+A in the picker |
-| Start recording the selected area | Ctrl+Alt+B globally, or Enter on the ready bar |
-| Cancel picking or cancel the ready area | Esc, including while working in another app when Windows grants the shortcut |
+| Cancel selection | Esc |
+| Start the prepared area in panel-first mode | Capture shortcut globally, or Enter on the ready bar |
 | Pause or resume during recording | Ctrl+Shift+Space |
-| Finish and save during recording | Ctrl+Shift+Enter |
+| Finish and save | Ctrl+Shift+Enter, or Esc in quick capture |
 
-Bean releases Esc as soon as you cancel or start recording. Close the launcher to quit. Opening Bean again brings the existing window back. If another app owns Ctrl+Alt+B, the launcher shows that the shortcut is unavailable and the buttons remain available.
+Windows may reserve a global shortcut for another app. The controls remain available on the picker and recording bar.
+
+## Encoding quality
+
+Open **Settings** on the picker or the floating panel. MP4 and GIF each remember their own preset. The pixel limit applies to the longest edge. Actual file size depends on the area and motion.
+
+| Preset | H.264 MP4 | Animated GIF |
+| --- | --- | --- |
+| Small file | 854 px, 15 fps, up to 0.7 Mbps target | 480 px, 8 fps |
+| Balanced (default) | 1280 px, 20 fps, up to 1.8 Mbps target | 640 px, 10 fps |
+| High quality | 1920 px, 30 fps, up to 5.5 Mbps target | 960 px, 15 fps |
+
+Bean records the screen and pointer silently. It writes to disk as it records and imposes no duration cap. Recording requires an active Windows desktop and available storage. If free space drops below 32 MiB, Bean attempts to finish the current file. Pause time is excluded from the clip. Files stay in the selected folder until you choose to share them.
 
 ## Windows download notice
 
-Bean is unsigned. Windows SmartScreen may show **Windows protected your PC** and **Unknown publisher** for the GitHub download. The release includes a SHA-256 checksum for verifying the downloaded bytes. A publicly trusted code-signing identity would let Windows display a verified publisher. Freshly signed releases can still show a reputation warning. [Microsoft’s SmartScreen guidance](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation)
-
-## Output
-
-| Format | Capture settings | Good for |
-| --- | --- | --- |
-| MP4 | H.264, up to 20 fps and 1280 pixels on the longest edge | Longer recordings, motion, and uploading |
-| GIF | Looping animation, up to 10 fps and 640 pixels on the longest edge | Short demonstrations and changes in an interface |
-
-Bean records the screen and pointer silently. It writes to disk as it records and imposes no duration cap. Recording requires an active Windows desktop and available storage. If free space drops below 32 MiB, Bean attempts to finish the current file. Pause time is excluded from the clip. Files stay in the selected folder until you choose to share them.
+The MSI and portable EXE are unsigned. Windows SmartScreen may show **Unknown publisher**. Each release includes a SHA-256 checksum for both downloads. [Microsoft’s SmartScreen guidance](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation)
 
 ## Build and test
 
@@ -45,7 +53,10 @@ Run the following from the project directory in PowerShell on 64-bit Windows. Th
 
 ```powershell
 .\build.ps1
+.\build-installer.ps1
 .\tests\smoke.ps1
 ```
+
+The installer build uses the pinned WiX 3.14.1 tools and produces `dist\Bean-Setup.msi`.
 
 The smoke test briefly opens a moving red-and-blue test window, checks the idle launcher and capture shortcut, cancels a prepared area, then starts, pauses, resumes, and saves both formats under `test-output`. Use `.\tests\smoke.ps1 -Long` to extend the MP4 test past one minute.

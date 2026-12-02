@@ -48,7 +48,7 @@ namespace Bean
         // including while the picker and ready bar have their own modal message loops.
         static void CheckLauncher(string folder, Rectangle region)
         {
-            using (var home = new Home(new Preferences { Folder = folder }))
+            using (var home = new Home(new Preferences { Folder = folder, QuickCapture = false }))
             using (var driver = new Timer { Interval = 100 })
             {
                 int step = -3, count = Directory.GetFiles(folder, "Bean *").Length;
@@ -122,6 +122,99 @@ namespace Bean
                 Console.WriteLine("Floating panel, Escape during drag and after selection, restart, recording, and return after saving passed.");
             }
         }
+        static void CheckOptions(string folder)
+        {
+            string path = Path.Combine(folder, "preferences.txt");
+            File.WriteAllLines(path, new string[] { "gif", folder });
+            var prefs = new Preferences(path);
+            if (!prefs.QuickCapture || !prefs.Gif || prefs.Folder != folder || prefs.VideoQuality != Quality.Balanced)
+                throw new Exception("Legacy preferences failed to load.");
+            using (var settings = new Settings(prefs))
+            {
+                settings.Shown += delegate
+                {
+                    settings.BeginInvoke((Action)delegate
+                    {
+                        var combos = settings.Controls.OfType<ComboBox>();
+                        combos.Single(b => b.AccessibleName == "MP4 quality").SelectedIndex = (int)Quality.High;
+                        combos.Single(b => b.AccessibleName == "GIF quality").SelectedIndex = (int)Quality.Small;
+                        settings.Controls.OfType<CheckBox>().Single().Checked = false;
+                        settings.Controls.OfType<Button>().Single(b => b.Text == "Save").PerformClick();
+                    });
+                };
+                if (settings.ShowDialog() != DialogResult.OK) throw new Exception("Settings failed to save.");
+            }
+            var restored = new Preferences(path);
+            if (restored.QuickCapture || restored.VideoQuality != Quality.High || restored.GifQuality != Quality.Small ||
+                !restored.Gif || restored.Folder != folder) throw new Exception("Settings failed to round trip.");
+            foreach (Quality quality in Enum.GetValues(typeof(Quality)))
+            {
+                var preset = EncodingPreset.For(quality);
+                foreach (bool gif in new bool[] { false, true })
+                {
+                    Size size = Recording.OutputSize(new Size(1920, 1080), gif, preset);
+                    string sample = Path.Combine(folder, "preset-" + quality + (gif ? ".gif" : ".mp4"));
+                    int fps = gif ? preset.GifFps : preset.VideoFps;
+                    using (var bitmap = new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb))
+                    using (var g = Graphics.FromImage(bitmap))
+                    using (var encoder = gif ? (IFrames)new GifWriter(sample, size) : new Mp4Writer(sample, size, fps, preset.Bitrate(size)))
+                    {
+                        for (int f = 0; f < fps; f++)
+                        {
+                            g.Clear(f % 2 == 0 ? Color.Blue : Color.Green);
+                            encoder.Write(bitmap, f * TimeSpan.TicksPerSecond / fps, TimeSpan.TicksPerSecond / fps);
+                        }
+                        encoder.Finish();
+                    }
+                }
+            }
+        }
+        static void CheckQuickCapture(string folder, Rectangle region)
+        {
+            var prefs = new Preferences(Path.Combine(folder, "new-user.txt")) { Folder = folder };
+            using (var home = new Home(prefs))
+            using (var driver = new Timer { Interval = 100 })
+            {
+                int step = 0, count = Directory.GetFiles(folder, "Bean *").Length;
+                var wall = Stopwatch.StartNew();
+                driver.Tick += delegate
+                {
+                    if (wall.Elapsed.TotalSeconds > 12) throw new Exception("Quick capture timed out at step " + step);
+                    var picker = Application.OpenForms.OfType<Picker>().FirstOrDefault();
+                    var bar = Application.OpenForms.OfType<RecordBar>().FirstOrDefault();
+                    if (step == 0 && picker != null && picker.Visible)
+                    {
+                        step++; SendMessage(picker.Handle, 0x312, (IntPtr)27, IntPtr.Zero);
+                    }
+                    else if (step == 1 && home.Visible && picker == null)
+                    {
+                        if (Directory.GetFiles(folder, "Bean *").Length != count) throw new Exception("Escape created a file.");
+                        step++; home.BringBack();
+                    }
+                    else if (step == 2 && picker != null && picker.Visible)
+                    {
+                        Point a = picker.PointToClient(region.Location), b = new Point(a.X + region.Width, a.Y + region.Height);
+                        step++;
+                        SendMessage(picker.Handle, 0x201, (IntPtr)1, Coords(a));
+                        SendMessage(picker.Handle, 0x202, IntPtr.Zero, Coords(b));
+                    }
+                    else if (step == 3 && bar != null && bar.Duration.TotalSeconds > 0.5)
+                    {
+                        if (EscapeAvailable(home.Handle)) throw new Exception("Quick recording does not own Esc.");
+                        step++; SendMessage(bar.Handle, 0x312, (IntPtr)27, IntPtr.Zero);
+                    }
+                    else if (step == 4 && home.Visible && bar == null)
+                    {
+                        if (Directory.GetFiles(folder, "Bean *.mp4").Length != count + 1 || !EscapeAvailable(home.Handle))
+                            throw new Exception("Escape failed to save quick capture.");
+                        driver.Stop(); step++; home.Close();
+                    }
+                };
+                driver.Start(); Application.Run(home);
+                if (step != 5) throw new Exception("Quick capture exited early.");
+                Console.WriteLine("Quick capture on launch, cancel, reopen, start on release, and Escape to save passed.");
+            }
+        }
         [STAThread] public static int Main(string[] args)
         {
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
@@ -133,11 +226,14 @@ namespace Bean
                 {
                     pattern.Show(); pattern.Refresh();
                     var region = new Rectangle(pattern.Left + 16, pattern.Top + 16, 288, 160);
-                    CheckLauncher(args[0], region);
+                    if (args.Length > 1 && args[1] == "quick")
+                    {
+                        CheckOptions(args[0]); CheckQuickCapture(args[0], region); return 0;
+                    }
                     foreach (bool gif in new bool[] { false, true })
                     {
                         int extraMs = args.Length > 1 && !gif ? 65000 : 0;
-                        var prefs = new Preferences { Folder = args[0], Gif = gif };
+                        var prefs = new Preferences { Folder = args[0], Gif = gif, QuickCapture = false, VideoQuality = Quality.Small, GifQuality = Quality.High };
                         using (var picker = new Picker(prefs))
                         {
                             picker.Shown += delegate
@@ -177,6 +273,7 @@ namespace Bean
                             Console.WriteLine(bar.Saved + " - active seconds " + bar.Duration.TotalSeconds.ToString("0.00"));
                         }
                     }
+                    CheckLauncher(args[0], region);
                 }
                 return 0;
             }

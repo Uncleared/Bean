@@ -46,22 +46,41 @@ namespace Bean
 
     sealed class Preferences
     {
-        static readonly string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Bean", "preferences.txt");
+        static readonly string defaultPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Bean", "preferences.txt");
         public string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Bean");
         public bool Gif;
-        public Preferences()
+        readonly string path;
+        public Quality VideoQuality = Quality.Balanced, GifQuality = Quality.Balanced;
+        public bool QuickCapture = true;
+        public Preferences() : this(defaultPath) { }
+        internal Preferences(string path)
         {
+            this.path = path;
             if (!File.Exists(path)) return;
             string[] lines = File.ReadAllLines(path);
             Gif = lines.Length > 0 && lines[0] == "gif";
             if (lines.Length > 1 && Path.IsPathRooted(lines[1])) Folder = lines[1];
+            if (lines.Length > 2) VideoQuality = ParseQuality(lines[2]);
+            if (lines.Length > 3) GifQuality = ParseQuality(lines[3]);
+            if (lines.Length > 4) QuickCapture = lines[4] != "panel";
+        }
+        static Quality ParseQuality(string value)
+        {
+            Quality quality;
+            return Enum.TryParse(value, true, out quality) && Enum.IsDefined(typeof(Quality), quality) ? quality : Quality.Balanced;
         }
         public void Save()
         {
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                File.WriteAllLines(path, new string[] { Gif ? "gif" : "mp4", Folder });
+                string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllLines(temp, new string[] { Gif ? "gif" : "mp4", Folder, VideoQuality.ToString(), GifQuality.ToString(), QuickCapture ? "quick" : "panel" });
+                    if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
+                }
+                finally { if (File.Exists(temp)) File.Delete(temp); }
             }
             catch (Exception e) { MessageBox.Show("Bean can use this choice for this session. " + e.Message, "Preferences"); }
         }
@@ -117,7 +136,7 @@ namespace Bean
         { if (disposing) tips.Dispose(); base.Dispose(disposing); }
     }
 
-    // Own bare Escape only for the lifetime of a pending area selection.
+    // The picker and quick capture temporarily own Escape.
     class MarqueeForm : BeanForm
     {
         const int EscapeHotkey = 27;
@@ -161,6 +180,7 @@ namespace Bean
         readonly Preferences prefs;
         readonly Bitmap desktop;
         readonly Panel dock;
+        readonly Label instruction;
         readonly Button mp4, gif;
         Point anchor, current;
         bool dragging;
@@ -173,19 +193,29 @@ namespace Bean
             desktop = new Bitmap(all.Width, all.Height);
             using (Graphics g = Graphics.FromImage(desktop)) g.CopyFromScreen(all.Location, Point.Empty, all.Size);
             Rectangle display = Screen.FromPoint(Cursor.Position).WorkingArea;
-            dock = new Panel { BackColor = Ink, Cursor = Cursors.Default, Size = new Size(Px(544), Px(64)) };
+            dock = new Panel { BackColor = Ink, Cursor = Cursors.Default, Size = new Size(Px(620), Px(64)) };
             dock.Location = new Point(display.Left - all.Left + (display.Width - dock.Width) / 2, display.Top - all.Top + Px(28));
             Controls.Add(dock);
             Logo(dock, Box(12, 13, 38, 38));
             Caption(dock, "Bean", Box(58, 6, 150, 29), 22, true);
-            Caption(dock, "Drag to select an area", Box(59, 34, 168, 22), 13, false).ForeColor = Muted;
+            instruction = Caption(dock, "", Box(59, 34, 168, 22), 13, false);
+            instruction.ForeColor = Muted; UpdateInstruction();
             mp4 = ActionButton(dock, "MP4", Box(228, 14, 63, 36), delegate { SetFormat(false); }, "MP4 video (M)");
             gif = ActionButton(dock, "GIF", Box(294, 14, 57, 36), delegate { SetFormat(true); }, "Animated GIF (G)");
             ActionButton(dock, "Folder…", Box(368, 14, 89, 36), PickFolder, "Choose where to save recordings");
-            ActionButton(dock, "×", Box(487, 14, 40, 36), Close, "Cancel selection (Esc)");
+            ActionButton(dock, "Settings", Box(465, 14, 89, 36), ShowSettings, "Quality and startup settings");
+            ActionButton(dock, "×", Box(566, 14, 40, 36), Close, "Cancel selection (Esc)");
             Accent(mp4, !prefs.Gif); Accent(gif, prefs.Gif);
         }
         void SetFormat(bool value) { prefs.Gif = value; Accent(mp4, !value); Accent(gif, value); prefs.Save(); }
+        void UpdateInstruction()
+        { instruction.Text = prefs.QuickCapture ? "Drag to record · Esc cancels" : "Drag to select an area"; }
+        void ShowSettings()
+        {
+            ReleaseEscape();
+            try { using (var settings = new Settings(prefs)) settings.ShowDialog(this); }
+            finally { UpdateInstruction(); WatchEscape(); }
+        }
         void PickFolder()
         {
             ReleaseEscape();

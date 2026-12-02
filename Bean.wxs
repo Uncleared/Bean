@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="$(var.ProductId)" Name="Bean" Language="1033" Version="$(var.AppVersion)" Manufacturer="Uncleared"
+           UpgradeCode="A0E61760-A975-440F-BE98-9A654F5FB76D">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited" Platform="x64"/>
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Bean is already installed."/>
+    <MediaTemplate EmbedCab="yes"/>
+    <Property Id="ARPPRODUCTICON" Value="BeanIcon"/>
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Uncleared/Bean"/>
+    <Property Id="ARPURLUPDATEINFO" Value="https://github.com/Uncleared/Bean/releases/latest"/>
+    <Property Id="ARPNOMODIFY" Value="1"/>
+    <Icon Id="BeanIcon" SourceFile="$(var.Dist)\Bean.ico"/>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+          <Directory Id="INSTALLFOLDER" Name="Bean">
+            <Component Id="Program" Guid="E5155AA5-A824-4CC0-AB64-4D65798C1DD7" Win64="yes">
+              <File Id="BeanExe" Name="Bean.exe" Source="$(var.Dist)\Bean.exe" Vital="yes"/>
+              <RegistryValue Root="HKCU" Key="Software\Uncleared\Bean\Install" Name="Path" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes"/>
+              <RemoveFolder Id="CleanAppFolder" On="uninstall"/>
+            </Component>
+          </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Component Id="StartMenuLink" Guid="D74E5C59-6E1D-4238-9376-DA5E9E72E79F" Win64="yes">
+          <Shortcut Id="StartBean" Name="Bean" Target="[INSTALLFOLDER]Bean.exe" WorkingDirectory="INSTALLFOLDER" Icon="BeanIcon"/>
+          <RegistryValue Root="HKCU" Key="Software\Uncleared\Bean\Install" Name="StartMenu" Type="integer" Value="1" KeyPath="yes"/>
+        </Component>
+      </Directory>
+      <Directory Id="DesktopFolder">
+        <Component Id="DesktopLink" Guid="E57293C1-4AC6-4B1E-A683-1CB4B1103C39" Win64="yes">
+          <Shortcut Id="DesktopBean" Name="Bean" Target="[INSTALLFOLDER]Bean.exe" WorkingDirectory="INSTALLFOLDER" Icon="BeanIcon"/>
+          <RegistryValue Root="HKCU" Key="Software\Uncleared\Bean\Install" Name="Desktop" Type="integer" Value="1" KeyPath="yes"/>
+        </Component>
+      </Directory>
+    </Directory>
+    <Feature Id="Recorder" Title="Bean" Level="1">
+      <ComponentRef Id="Program"/><ComponentRef Id="StartMenuLink"/><ComponentRef Id="DesktopLink"/>
+    </Feature>
+  </Product>
+</Wix>

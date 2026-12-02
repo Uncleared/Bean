@@ -81,17 +81,18 @@ namespace Bean
             base.OnShown(e);
             border.Show(this);
             Activate();
+            if (prefs.QuickCapture) StartWhenReady();
         }
         protected override bool ProcessCmdKey(ref Message m, Keys key)
         {
-            if (!started && key == Keys.Escape) { Close(); return true; }
+            if (key == Keys.Escape && (!started || prefs.QuickCapture)) { Close(); return true; }
             if (!started && key == Keys.Enter) { StartWhenReady(); return true; }
             return base.ProcessCmdKey(ref m, key);
         }
         internal async void StartWhenReady()
         {
             if (started || !Visible || IsDisposed) return;
-            ReleaseEscape();
+            if (!prefs.QuickCapture) ReleaseEscape();
             started = true;
             Text = "Bean recording";
             status.Text = prefs.Gif ? "REC  ·  GIF" : "REC  ·  MP4";
@@ -110,7 +111,7 @@ namespace Bean
             DwmFlush(); timer.Start();
             try
             {
-                await recording.Start(region, prefs.Gif, prefs.Folder);
+                await recording.Start(region, prefs.Gif, prefs.Folder, prefs.Gif ? prefs.GifQuality : prefs.VideoQuality);
                 if (drop) File.Delete(recording.FinalPath);
                 else Saved = recording.FinalPath;
             }

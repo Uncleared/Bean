@@ -70,7 +70,7 @@ namespace Bean
             Pair(t, "c6376a1e-8d0a-4027-be45-6d9a0ad39bb6", 1, 1);
         }
 
-        public Mp4Writer(string path, Size size, int fps)
+        public Mp4Writer(string path, Size size, int fps, int bitrate)
         {
             this.size = size;
             IntPtr output = IntPtr.Zero, input = IntPtr.Zero;
@@ -81,7 +81,7 @@ namespace Bean
                 Check(MFCreateSinkWriterFromURL(path, IntPtr.Zero, IntPtr.Zero, out writer));
                 Check(MFCreateMediaType(out output));
                 Format(output, size, fps, "34363248-0000-0010-8000-00aa00389b71");
-                Integer(output, "20332624-fb0d-4d9e-bd0d-cbf6786c102e", Math.Max(180000, Math.Min(1800000, size.Width * size.Height * 2)));
+                Integer(output, "20332624-fb0d-4d9e-bd0d-cbf6786c102e", bitrate);
                 Check(Method<AddStream>(writer, 3)(writer, output, out stream));
                 Check(MFCreateMediaType(out input));
                 Format(input, size, fps, "00000016-0000-0010-8000-00aa00389b71");

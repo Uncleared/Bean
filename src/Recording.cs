@@ -98,13 +98,13 @@ namespace Bean
         {
             lock (gate) { stopping = true; clock.Stop(); Monitor.PulseAll(gate); }
         }
-        internal static Size OutputSize(Size input, bool gif)
+        internal static Size OutputSize(Size input, bool gif, EncodingPreset preset)
         {
-            double scale = Math.Min(1, (gif ? 640.0 : 1280.0) / Math.Max(input.Width, input.Height));
+            double scale = Math.Min(1, (double)(gif ? preset.GifEdge : preset.VideoEdge) / Math.Max(input.Width, input.Height));
             int min = gif ? 2 : 16;
             return new Size(Math.Max(min, (int)(input.Width * scale) / 2 * 2), Math.Max(min, (int)(input.Height * scale) / 2 * 2));
         }
-        public Task Start(Rectangle region, bool gif, string folder)
+        public Task Start(Rectangle region, bool gif, string folder, Quality quality)
         {
             string name = "Bean " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss") + " " + Guid.NewGuid().ToString("N").Substring(0, 8);
             string ext = gif ? ".gif" : ".mp4";
@@ -113,11 +113,12 @@ namespace Bean
             return Task.Run(delegate
             {
                 Directory.CreateDirectory(folder);
-                var size = OutputSize(region.Size, gif);
-                int fps = gif ? 10 : 20;
+                var preset = EncodingPreset.For(quality);
+                var size = OutputSize(region.Size, gif, preset);
+                int fps = gif ? preset.GifFps : preset.VideoFps;
                 long interval = TimeSpan.TicksPerSecond / fps;
                 using (var frame = new DesktopFrame(region, size))
-                using (var encoder = gif ? (IFrames)new GifWriter(PartialPath, size) : new Mp4Writer(PartialPath, size, fps))
+                using (var encoder = gif ? (IFrames)new GifWriter(PartialPath, size) : new Mp4Writer(PartialPath, size, fps, preset.Bitrate(size)))
                 {
                     frame.Grab();
                     lock (gate) { ready = true; if (!paused && !stopping) clock.Start(); }

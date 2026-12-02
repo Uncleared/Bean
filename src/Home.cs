@@ -12,6 +12,8 @@ namespace Bean
         [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr window, int id);
         [DllImport("dwmapi.dll")] static extern int DwmFlush();
         const int CaptureKey = 23;
+        IntPtr captureKeyWindow;
+        string captureShortcut;
         readonly Preferences prefs;
         readonly Label shortcut, message;
         readonly Button play;
@@ -28,11 +30,15 @@ namespace Bean
             ClientSize = new Size(Px(372), Px(88));
             Rectangle work = Screen.FromPoint(Cursor.Position).WorkingArea;
             Location = new Point(Math.Max(work.Left, work.Right - Width - Px(16)), work.Top + Px(16));
-            var record = ActionButton(this, "Record", Box(10, 9, 105, 35), SelectRegion, "Choose an area to record (Ctrl+Alt+B)");
+            var record = ActionButton(this, "Record", Box(10, 9, 105, 35), SelectRegion, "Choose an area to record");
             Accent(record, true);
             shortcut = Caption(this, "Ctrl+Alt+B", Box(124, 8, 136, 36), 13, false);
             ActionButton(this, "Open folder", Box(262, 9, 100, 35), OpenFolder, "Open recordings folder");
-            message = Caption(this, "Ready", Box(12, 49, 237, 30), 13, false);
+            ActionButton(this, "Settings", Box(10, 49, 105, 29), delegate
+            {
+                using (var settings = new Settings(prefs)) settings.ShowDialog(this);
+            }, "Quality and startup settings");
+            message = Caption(this, "Ready", Box(124, 49, 134, 30), 13, false);
             message.ForeColor = Leaf;
             play = ActionButton(this, "Play last clip", Box(262, 49, 100, 29),
                 delegate { if (lastFile != null) App.Open(lastFile); }, "Play this session’s latest recording");
@@ -46,21 +52,30 @@ namespace Bean
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
-            bool ok = RegisterHotKey(Handle, CaptureKey, 0x4003, Keys.B);
-            if (shortcut != null) shortcut.Text = ok ? "Ctrl+Alt+B" : "Shortcut unavailable";
+            captureKeyWindow = Handle;
+            bool ok = RegisterHotKey(captureKeyWindow, CaptureKey, 0x4003, Keys.B);
+            captureShortcut = "Ctrl+Alt+B";
+            if (!ok)
+            {
+                ok = RegisterHotKey(captureKeyWindow, CaptureKey, 0x4007, Keys.B);
+                captureShortcut = ok ? "Ctrl+Alt+Shift+B" : "Shortcut unavailable";
+            }
+            if (shortcut != null) shortcut.Text = captureShortcut;
             HotkeyAvailable = ok;
         }
         internal bool HotkeyAvailable { get; private set; }
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            shortcut.Text = HotkeyAvailable ? "Ctrl+Alt+B" : "Shortcut unavailable";
+            shortcut.Text = captureShortcut;
+            if (prefs.QuickCapture) BeginInvoke((Action)SelectRegion);
         }
         protected override void OnHandleDestroyed(EventArgs e)
-        { UnregisterHotKey(Handle, CaptureKey); base.OnHandleDestroyed(e); }
+        { UnregisterHotKey(captureKeyWindow, CaptureKey); base.OnHandleDestroyed(e); }
         internal void BringBack()
         {
-            var target = current ?? this;
+            if (current == null && !selecting && Enabled && prefs.QuickCapture) { SelectRegion(); return; }
+            var target = current ?? Form.ActiveForm ?? this;
             if (!target.Visible) return;
             if (target.WindowState == FormWindowState.Minimized) target.WindowState = FormWindowState.Normal;
             target.Activate(); target.BringToFront();
@@ -77,7 +92,7 @@ namespace Bean
         }
         void SelectRegion()
         {
-            if (selecting) return;
+            if (selecting || !Enabled || IsDisposed) return;
             selecting = true;
             try
             {
