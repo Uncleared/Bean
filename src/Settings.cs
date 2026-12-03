@@ -46,7 +46,8 @@ namespace Bean
     {
         readonly Preferences prefs;
         readonly ComboBox video, gif, gifColors, optimization, audio;
-        readonly CheckBox quick, video60Fps, gifDither;
+        readonly CheckBox quick, video60Fps, gifDither, openFolderAfterSave;
+        readonly TextBox recordingFolder;
         readonly Button updates;
         readonly ComboBox modifiers, captureKey;
         readonly Func<Keys, bool> setShortcut;
@@ -56,8 +57,8 @@ namespace Bean
             this.prefs = prefs; this.setShortcut = setShortcut;
             Text = "Bean settings"; TopMost = true; StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false;
-            ClientSize = new Size(Px(444), Px(315));
-            var tabs = new TabControl { Bounds = Box(12, 12, 420, 245), AccessibleName = "Settings categories",
+            ClientSize = new Size(Px(444), Px(405));
+            var tabs = new TabControl { Bounds = Box(12, 12, 420, 335), AccessibleName = "Settings categories",
                 SizeMode = TabSizeMode.Fixed, ItemSize = new Size(Px(135), Px(34)), DrawMode = TabDrawMode.OwnerDrawFixed };
             tabs.DrawItem += DrawTab;
             Controls.Add(tabs);
@@ -98,15 +99,27 @@ namespace Bean
             for (int k = 1; k < 256; k++) if (CaptureShortcut.IsKey((Keys)k)) captureKey.Items.Add((Keys)k);
             SelectShortcut(prefs.Shortcut);
             ActionButton(general, "Default", Box(343, 77, 60, 29), delegate { SelectShortcut(CaptureShortcut.Default); }, "Restore Ctrl+Alt+B");
-            Caption(general, App.DisplayName, Box(16, 122, 204, 26), 15, true);
+            Caption(general, "Recording folder", Box(16, 118, 380, 24), 15, true);
+            recordingFolder = new TextBox { Bounds = Box(16, 147, 298, 27), ReadOnly = true,
+                Text = prefs.Folder, AccessibleName = "Recording folder" };
+            general.Controls.Add(recordingFolder);
+            ActionButton(general, "Browse…", Box(322, 144, 81, 31), delegate
+            {
+                string selected = ChooseRecordingFolder(recordingFolder.Text);
+                if (selected != null) recordingFolder.Text = selected;
+            }, "Choose recording folder");
+            openFolderAfterSave = new CheckBox { Text = "Open folder after saving a recording", Checked = prefs.OpenFolderAfterSave,
+                Bounds = Box(16, 183, 388, 28), ForeColor = Paper };
+            general.Controls.Add(openFolderAfterSave);
+            Caption(general, App.DisplayName, Box(16, 222, 204, 26), 15, true);
             string copyright = System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(Settings).Assembly.Location).LegalCopyright;
-            Caption(general, copyright, Box(16, 150, 210, 23), 13, false).ForeColor = Muted;
-            updates = ActionButton(general, "Check for updates", Box(240, 136, 155, 32), CheckUpdates, "Check GitHub for a newer Bean installer");
+            Caption(general, copyright, Box(16, 250, 210, 23), 13, false).ForeColor = Muted;
+            updates = ActionButton(general, "Check for updates", Box(240, 236, 155, 32), CheckUpdates, "Check GitHub for a newer Bean installer");
 
             tabs.SelectedTab = prefs.Gif ? animation : mp4;
-            var cancel = ActionButton(this, "Cancel", Box(242, 269, 86, 34), Close, "Cancel changes");
+            var cancel = ActionButton(this, "Cancel", Box(242, 359, 86, 34), Close, "Cancel changes");
             CancelButton = cancel;
-            var save = ActionButton(this, "Save", Box(338, 269, 94, 34), SaveChoices, "Save settings");
+            var save = ActionButton(this, "Save", Box(338, 359, 94, 34), SaveChoices, "Save settings");
             Accent(save, true); AcceptButton = save;
         }
 
@@ -193,6 +206,8 @@ namespace Bean
             prefs.Optimization = (GifOptimization)optimization.SelectedIndex;
             prefs.Audio = (AudioQuality)audio.SelectedIndex;
             prefs.Video60Fps = video60Fps.Checked;
+            prefs.Folder = recordingFolder.Text;
+            prefs.OpenFolderAfterSave = openFolderAfterSave.Checked;
             prefs.QuickCapture = quick.Checked; prefs.Save(); DialogResult = DialogResult.OK;
         }
     }

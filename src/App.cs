@@ -59,6 +59,7 @@ namespace Bean
         readonly string path;
         public Quality VideoQuality = Quality.Balanced, GifQuality = Quality.Balanced;
         public bool QuickCapture = true;
+        public bool OpenFolderAfterSave = true;
         public bool Video60Fps;
         public int GifColors = 256;
         public bool GifDither = true;
@@ -85,6 +86,7 @@ namespace Bean
             if (lines.Length > 9 && Enum.TryParse(lines[9], true, out audio) && Enum.IsDefined(typeof(AudioQuality), audio)) Audio = audio;
             int chord;
             if (lines.Length > 10 && int.TryParse(lines[10], out chord) && CaptureShortcut.Valid((Keys)chord)) Shortcut = (Keys)chord;
+            OpenFolderAfterSave = lines.Length <= 11 || lines[11] != "stay";
         }
         static Quality ParseQuality(string value)
         {
@@ -99,7 +101,7 @@ namespace Bean
                 string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try
                 {
-                    File.WriteAllLines(temp, new string[] { Gif ? "gif" : "mp4", Folder, VideoQuality.ToString(), GifQuality.ToString(), QuickCapture ? "quick" : "panel", Video60Fps ? "60" : "preset", GifColors.ToString(), GifDither ? "dither" : "plain", Optimization.ToString(), Audio.ToString(), ((int)Shortcut).ToString() });
+                    File.WriteAllLines(temp, new string[] { Gif ? "gif" : "mp4", Folder, VideoQuality.ToString(), GifQuality.ToString(), QuickCapture ? "quick" : "panel", Video60Fps ? "60" : "preset", GifColors.ToString(), GifDither ? "dither" : "plain", Optimization.ToString(), Audio.ToString(), ((int)Shortcut).ToString(), OpenFolderAfterSave ? "open" : "stay" });
                     if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
                 }
                 finally { if (File.Exists(temp)) File.Delete(temp); }
@@ -123,6 +125,11 @@ namespace Bean
             StartPosition = FormStartPosition.Manual; KeyPreview = true;
             BackColor = Ink; ForeColor = Paper; Font = Typeface(14, false);
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); Text = "Bean";
+        }
+        protected string ChooseRecordingFolder(string folder)
+        {
+            using (var dialog = new FolderBrowserDialog { Description = "Save Bean recordings in", SelectedPath = folder })
+                return dialog.ShowDialog(this) == DialogResult.OK ? dialog.SelectedPath : null;
         }
         protected Font Typeface(int px, bool bold)
         { return new Font("Segoe UI", Px(px), bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel); }
@@ -277,8 +284,8 @@ namespace Bean
             ReleaseEscape();
             try
             {
-                using (var dlg = new FolderBrowserDialog { Description = "Save Bean recordings in", SelectedPath = prefs.Folder })
-                    if (dlg.ShowDialog(this) == DialogResult.OK) { prefs.Folder = dlg.SelectedPath; prefs.Save(); }
+                string selected = ChooseRecordingFolder(prefs.Folder);
+                if (selected != null) { prefs.Folder = selected; prefs.Save(); }
             }
             finally { WatchEscape(); }
         }

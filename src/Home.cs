@@ -18,6 +18,7 @@ namespace Bean
         IntPtr captureKeyWindow;
         string captureShortcut;
         readonly Preferences prefs;
+        readonly Action<string> openSavedFolder;
         readonly Label shortcut, message;
         readonly Button play;
         readonly FormatSwitch format;
@@ -29,9 +30,10 @@ namespace Bean
         readonly NotifyIcon tray;
         readonly ContextMenuStrip trayMenu;
 
-        public Home(Preferences prefs, bool startInBackground = false)
+        public Home(Preferences prefs, bool startInBackground = false, Action<string> openSavedFolder = null)
         {
             this.prefs = prefs;
+            this.openSavedFolder = openSavedFolder ?? App.Open;
             silentStart = background = startInBackground;
             Text = App.DisplayName; TopMost = true;
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
@@ -169,6 +171,7 @@ namespace Bean
         {
             if (selecting || !Enabled || IsDisposed) return;
             selecting = true; tray.Visible = false;
+            string savedFolder = null;
             try
             {
                 Hide(); DwmFlush();
@@ -186,6 +189,7 @@ namespace Bean
                     if (bar.Saved != null)
                     {
                         lastFile = bar.Saved; play.Visible = true;
+                        if (prefs.OpenFolderAfterSave) savedFolder = Path.GetDirectoryName(lastFile);
                         message.Text = bar.LowSpace ? "Saved • Disk almost full" : bar.AudioUnavailable ? "Saved • Audio interrupted" : "Saved   ·   " + RecordBar.Clock(bar.Duration) + "   ·   " + Path.GetExtension(lastFile).TrimStart('.').ToUpperInvariant();
                     }
                 }
@@ -197,6 +201,7 @@ namespace Bean
                 tray.Visible = true;
                 if (!background) ShowPanel();
             }
+            if (savedFolder != null) openSavedFolder(savedFolder);
         }
     }
 }

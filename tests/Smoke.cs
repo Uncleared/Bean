@@ -102,7 +102,8 @@ namespace Bean
 
         static void CheckLauncher(string folder, Rectangle region)
         {
-            using (var home = new Home(new Preferences { Folder = folder, QuickCapture = false }))
+            var prefs = new Preferences(Path.Combine(folder, "launcher-prefs.txt")) { Folder = folder, QuickCapture = false, OpenFolderAfterSave = false };
+            using (var home = new Home(prefs, false, delegate { throw new Exception("Opened a folder despite opt-out."); }))
             using (var driver = new Timer { Interval = 100 })
             {
                 int step = -3, count = Directory.GetFiles(folder, "Bean *").Length;
@@ -333,7 +334,7 @@ namespace Bean
             string path = Path.Combine(folder, "preferences.txt");
             File.WriteAllLines(path, new string[] { "gif", folder });
             var prefs = new Preferences(path);
-            if (prefs.Shortcut != CaptureShortcut.Default || prefs.Audio != AudioQuality.Compact || prefs.Optimization != GifOptimization.Balanced || prefs.GifColors != 256 || !prefs.GifDither || prefs.Video60Fps || !prefs.QuickCapture || !prefs.Gif || prefs.Folder != folder || prefs.VideoQuality != Quality.Balanced)
+            if (!prefs.OpenFolderAfterSave || prefs.Shortcut != CaptureShortcut.Default || prefs.Audio != AudioQuality.Compact || prefs.Optimization != GifOptimization.Balanced || prefs.GifColors != 256 || !prefs.GifDither || prefs.Video60Fps || !prefs.QuickCapture || !prefs.Gif || prefs.Folder != folder || prefs.VideoQuality != Quality.Balanced)
                 throw new Exception("Legacy preferences failed to load.");
             using (var settings = new Settings(prefs))
             {
@@ -351,7 +352,9 @@ namespace Bean
                         gifChoices.Single(b => b.AccessibleName == "GIF quality").SelectedIndex = (int)Quality.Small;
                         gif.Controls.OfType<CheckBox>().Single().Checked = false;
                         tabs.SelectedTab = general;
-                        general.Controls.OfType<CheckBox>().Single().Checked = false;
+                        general.Controls.OfType<CheckBox>().Single(b => b.Text == "Quick capture on open").Checked = false;
+                        general.Controls.OfType<CheckBox>().Single(b => b.Text == "Open folder after saving a recording").Checked = false;
+                        general.Controls.OfType<TextBox>().Single(b => b.AccessibleName == "Recording folder").Text = Path.Combine(folder, "Saved clips");
                         general.Controls.OfType<ComboBox>().Single(b => b.AccessibleName == "Shortcut modifiers").SelectedItem = Keys.Control | Keys.Shift;
                         general.Controls.OfType<ComboBox>().Single(b => b.AccessibleName == "Shortcut key").SelectedItem = Keys.F8;
                         tabs.SelectedTab = mp4;
@@ -374,14 +377,17 @@ namespace Bean
                     tabs.SelectedTab.Controls.OfType<CheckBox>().Single().Checked = false;
                     tabs.SelectedIndex = 1;
                     tabs.SelectedTab.Controls.OfType<CheckBox>().Single().Checked = true;
+                    tabs.SelectedIndex = 2;
+                    tabs.SelectedTab.Controls.OfType<TextBox>().Single().Text = folder;
+                    tabs.SelectedTab.Controls.OfType<CheckBox>().Single(b => b.Text == "Open folder after saving a recording").Checked = true;
                     settings.Controls.OfType<Button>().Single(b => b.Text == "Cancel").PerformClick();
                 };
                 settings.ShowDialog();
-                if (prefs.Gif || !prefs.Video60Fps || prefs.GifDither) throw new Exception("Cancel applied pending tab edits.");
+                if (prefs.OpenFolderAfterSave || prefs.Folder != Path.Combine(folder, "Saved clips") || prefs.Gif || !prefs.Video60Fps || prefs.GifDither) throw new Exception("Cancel applied pending tab edits.");
             }
             var restored = new Preferences(path);
             if (restored.Shortcut != (Keys.Control | Keys.Shift | Keys.F8) || restored.Audio != AudioQuality.High || restored.Optimization != GifOptimization.Strong || restored.GifColors != 128 || restored.GifDither || !restored.Video60Fps || restored.QuickCapture || restored.VideoQuality != Quality.High || restored.GifQuality != Quality.Small ||
-                !restored.Gif || restored.Folder != folder) throw new Exception("Settings failed to round trip.");
+                !restored.Gif || restored.OpenFolderAfterSave || restored.Folder != Path.Combine(folder, "Saved clips")) throw new Exception("Settings failed to round trip.");
             foreach (Quality quality in Enum.GetValues(typeof(Quality)))
             {
                 var preset = EncodingPreset.For(quality);
@@ -417,7 +423,13 @@ namespace Bean
         static void CheckQuickCapture(string folder, Rectangle region)
         {
             var prefs = new Preferences(Path.Combine(folder, "new-user.txt")) { Folder = folder };
-            using (var home = new Home(prefs))
+            int opened = 0;
+            using (var home = new Home(prefs, false, delegate(string destination)
+            {
+                if (destination != folder || Directory.GetFiles(destination, "Bean *.gif").Length == 0)
+                    throw new Exception("Opened an incorrect folder or opened before saving.");
+                opened++;
+            }))
             using (var driver = new Timer { Interval = 100 })
             {
                 int step = 0, count = Directory.GetFiles(folder, "Bean *").Length;
@@ -464,7 +476,7 @@ namespace Bean
                     }
                 };
                 driver.Start(); Application.Run(home);
-                if (step != 5) throw new Exception("Quick capture exited early.");
+                if (step != 5 || opened != 1) throw new Exception("Quick capture must open the folder exactly once after saving.");
                 Console.WriteLine("Quick capture on launch, cancel, reopen, start on release, and Escape to save passed.");
             }
         }
