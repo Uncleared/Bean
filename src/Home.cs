@@ -19,7 +19,8 @@ namespace Bean
         string captureShortcut;
         readonly Preferences prefs;
         readonly Action<string> openSavedFolder;
-        readonly Label shortcut, message;
+        readonly Label message;
+        readonly Button record;
         readonly Button play;
         readonly FormatSwitch format;
         readonly CountdownSwitch countdown;
@@ -38,28 +39,46 @@ namespace Bean
             silentStart = background = startInBackground;
             Text = App.DisplayName; TopMost = true;
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
-            ClientSize = new Size(Px(372), Px(129));
+            ClientSize = new Size(Px(388), Px(235));
             Rectangle work = Screen.FromPoint(Cursor.Position).WorkingArea;
             Location = new Point(Math.Max(work.Left, work.Right - Width - Px(16)), work.Top + Px(16));
-            var record = ActionButton(this, "Record", Box(10, 9, 105, 35), SelectRegion, "Choose an area to record");
+
+            message = Caption(this, "Ready", Box(30, 9, 224, 26), 13, false);
+            message.ForeColor = Muted;
+            play = ActionButton(this, "Play last clip", Box(257, 8, 113, 28),
+                delegate { if (lastFile != null) App.Open(lastFile); }, "Play this session’s latest recording");
+            play.BackColor = Ink; play.ForeColor = Leaf;
+            play.Visible = false;
+
+            record = ActionButton(this, "Record", Box(18, 44, 352, 46), SelectRegion, "Choose an area to record");
             Accent(record, true);
-            shortcut = Caption(this, "Ctrl+Alt+B", Box(124, 8, 136, 36), 13, false);
-            ActionButton(this, "Open folder", Box(262, 9, 100, 35), OpenFolder, "Open recordings folder");
-            Caption(this, "Format", Box(12, 49, 55, 32), 14, true);
-            format = new FormatSwitch(prefs, Box(70, 49, 134, 32));
-            Controls.Add(format);
-            countdown = new CountdownSwitch(prefs, Box(218, 49, 144, 32));
-            Controls.Add(countdown);
-            ActionButton(this, "Settings", Box(10, 90, 105, 29), delegate
+            record.Font = Typeface(17, true);
+            record.Padding = new Padding(Px(34), 0, 0, 0);
+            record.TextAlign = ContentAlignment.MiddleLeft;
+            record.Paint += PaintRecord;
+            record.TabIndex = 0;
+
+            Caption(this, "Format", Box(18, 103, 180, 23), 13, true).ForeColor = Muted;
+            format = new FormatSwitch(prefs, Box(18, 130, 176, 34));
+            Controls.Add(format); format.TabIndex = 1;
+            Caption(this, "Countdown", Box(214, 103, 156, 23), 13, true).ForeColor = Muted;
+            countdown = new CountdownSwitch(prefs, Box(214, 130, 156, 34), true);
+            Controls.Add(countdown); countdown.TabIndex = 2;
+
+            var folder = ActionButton(this, "Open folder", Box(18, 185, 176, 36), OpenFolder, "Open recordings folder");
+            var settingsButton = ActionButton(this, "Settings", Box(214, 185, 156, 36), delegate
             {
                 using (var settings = new Settings(prefs, TrySetShortcut)) settings.ShowDialog(this);
                 countdown.RefreshSelection();
             }, "Quality and startup settings");
-            message = Caption(this, "Ready", Box(124, 90, 134, 30), 13, false);
-            message.ForeColor = Leaf;
-            play = ActionButton(this, "Play last clip", Box(262, 90, 100, 29),
-                delegate { if (lastFile != null) App.Open(lastFile); }, "Play this session’s latest recording");
-            play.Visible = false;
+            foreach (Button button in new Button[] { folder, settingsButton })
+            {
+                button.BackColor = Ink;
+                button.FlatAppearance.BorderSize = 1;
+                button.FlatAppearance.BorderColor = Soft;
+                button.FlatAppearance.MouseOverBackColor = Soft;
+            }
+            folder.TabIndex = 3; settingsButton.TabIndex = 4; play.TabIndex = 5;
             trayMenu = new ContextMenuStrip();
             trayMenu.Items.Add("Record area", null, delegate { SelectRegion(); });
             trayMenu.Items.Add("Show panel", null, delegate { ShowPanel(); });
@@ -69,6 +88,26 @@ namespace Bean
             tray = new NotifyIcon { Icon = Icon, ContextMenuStrip = trayMenu, Text = "Bean", Visible = true };
             tray.MouseClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) BringBack(); };
         }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            using (var brush = new SolidBrush(Leaf))
+            {
+                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                e.Graphics.FillEllipse(brush, Box(18, 19, 6, 6));
+            }
+            using (var pen = new Pen(Soft))
+                e.Graphics.DrawLine(pen, Px(18), Px(175), ClientSize.Width - Px(18), Px(175));
+        }
+
+        void PaintRecord(object sender, PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (var brush = new SolidBrush(Ink)) e.Graphics.FillEllipse(brush, Box(16, 18, 10, 10));
+            TextRenderer.DrawText(e.Graphics, captureShortcut, Font, Box(141, 0, 197, 46), Ink,
+                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+        }
+
         void OpenFolder()
         {
             try { Directory.CreateDirectory(prefs.Folder); App.Open(prefs.Folder); }
@@ -98,14 +137,13 @@ namespace Bean
         void UpdateShortcutLabel()
         {
             captureShortcut = HotkeyAvailable ? CaptureShortcut.Label(registeredShortcut) : "Shortcut unavailable";
-            if (shortcut != null) shortcut.Text = captureShortcut;
+            if (record != null) record.Invalidate();
             if (tray != null) tray.Text = "Bean · " + captureShortcut;
         }
         internal bool HotkeyAvailable { get { return registeredShortcut != Keys.None; } }
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
-            shortcut.Text = captureShortcut;
             if (!silentStart && prefs.QuickCapture) BeginInvoke((Action)SelectRegion);
         }
         protected override void OnHandleDestroyed(EventArgs e)

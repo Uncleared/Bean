@@ -188,11 +188,18 @@ namespace Bean
     sealed class CountdownSwitch : CheckBox
     {
         readonly Preferences prefs;
-        public CountdownSwitch(Preferences prefs, Rectangle bounds)
+        readonly bool labelledAbove;
+        public CountdownSwitch(Preferences prefs, Rectangle bounds, bool labelledAbove = false)
         {
             this.prefs = prefs;
             Bounds = bounds;
+            this.labelledAbove = labelledAbove;
             AccessibleName = "Countdown";
+            if (labelledAbove)
+            {
+                BackColor = BeanForm.Soft;
+                Padding = new Padding(Math.Max(6, bounds.Height / 3), 0, 0, 0);
+            }
             ForeColor = BeanForm.Paper;
             Cursor = Cursors.Hand;
             RefreshSelection();
@@ -205,7 +212,8 @@ namespace Bean
         }
         public void RefreshSelection()
         {
-            Text = "Countdown (" + prefs.CountdownDelay + " s)";
+            Text = labelledAbove ? prefs.CountdownDelay + (prefs.CountdownDelay == 1 ? " second" : " seconds")
+                                 : "Countdown (" + prefs.CountdownDelay + " s)";
             Checked = prefs.CountdownEnabled;
         }
     }
