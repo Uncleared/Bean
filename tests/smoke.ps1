@@ -6,7 +6,7 @@ $out = Join-Path $root ('test-output/' + [guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($out)
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 $sources = (Get-ChildItem (Join-Path $root 'src') -Filter '*.cs').FullName
-& $compiler /nologo /target:exe /platform:x64 /optimize+ /unsafe+ /codepage:65001 /main:Bean.Smoke "/win32manifest:$root/Bean.manifest" "/win32icon:$root/dist/Bean.ico" "/out:$out/Smoke.exe" /r:System.Net.Http.dll /r:System.Runtime.Serialization.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll $sources (Get-Item -LiteralPath (Join-Path $root 'tests/Smoke.cs')).FullName
+& $compiler /nologo /target:exe /platform:x64 /optimize+ /unsafe+ /codepage:65001 /main:Bean.Smoke "/resource:$root/src/Tick.wav,Bean.Tick.wav" "/win32manifest:$root/Bean.manifest" "/win32icon:$root/dist/Bean.ico" "/out:$out/Smoke.exe" /r:System.Net.Http.dll /r:System.Runtime.Serialization.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll $sources (Get-Item -LiteralPath (Join-Path $root 'tests/Smoke.cs')).FullName
 if ($LASTEXITCODE) { throw 'Smoke harness compilation failed.' }
 if ($Motion) {
     & "$out/Smoke.exe" $out motion

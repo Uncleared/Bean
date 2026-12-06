@@ -48,6 +48,8 @@ namespace Bean
         readonly ComboBox video, gif, gifColors, optimization, audio;
         readonly CheckBox quick, video60Fps, gifDither, openFolderAfterSave;
         readonly TextBox recordingFolder;
+        readonly NumericUpDown countdown;
+        readonly CheckBox countdownSound;
         readonly Button updates;
         readonly ComboBox modifiers, captureKey;
         readonly Func<Keys, bool> setShortcut;
@@ -57,8 +59,8 @@ namespace Bean
             this.prefs = prefs; this.setShortcut = setShortcut;
             Text = "Bean settings"; TopMost = true; StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false;
-            ClientSize = new Size(Px(444), Px(405));
-            var tabs = new TabControl { Bounds = Box(12, 12, 420, 335), AccessibleName = "Settings categories",
+            ClientSize = new Size(Px(444), Px(471));
+            var tabs = new TabControl { Bounds = Box(12, 12, 420, 401), AccessibleName = "Settings categories",
                 SizeMode = TabSizeMode.Fixed, ItemSize = new Size(Px(135), Px(34)), DrawMode = TabDrawMode.OwnerDrawFixed };
             tabs.DrawItem += DrawTab;
             Controls.Add(tabs);
@@ -91,7 +93,7 @@ namespace Bean
             quick = new CheckBox { Text = "Quick capture on open", Checked = prefs.QuickCapture,
                 Bounds = Box(16, 16, 380, 27), ForeColor = Paper };
             general.Controls.Add(quick);
-            Caption(general, "Drag to record immediately. Esc returns to the panel.", Box(16, 43, 380, 24), 13, false).ForeColor = Muted;
+            Caption(general, "Drag to choose an area. Esc cancels selection.", Box(16, 43, 380, 24), 13, false).ForeColor = Muted;
             Caption(general, "Capture shortcut", Box(16, 78, 126, 29), 15, true);
             modifiers = ShortcutChoice(general, "Shortcut modifiers", Box(144, 78, 132, 29));
             foreach (Keys value in CaptureShortcut.ModifierChoices) modifiers.Items.Add(value);
@@ -111,15 +113,24 @@ namespace Bean
             openFolderAfterSave = new CheckBox { Text = "Open folder after saving a recording", Checked = prefs.OpenFolderAfterSave,
                 Bounds = Box(16, 183, 388, 28), ForeColor = Paper };
             general.Controls.Add(openFolderAfterSave);
-            Caption(general, App.DisplayName, Box(16, 222, 204, 26), 15, true);
+            Caption(general, "Start countdown", Box(16, 218, 147, 29), 15, true);
+            countdown = new NumericUpDown { Bounds = Box(166, 220, 58, 28), Minimum = 0,
+                Maximum = Preferences.MaxCountdownSeconds, Value = prefs.CountdownSeconds, AccessibleName = "Start countdown in seconds" };
+            general.Controls.Add(countdown);
+            Caption(general, "seconds (0 = off)", Box(234, 218, 164, 29), 13, false).ForeColor = Muted;
+            countdownSound = new CheckBox { Text = "Play countdown ticks", Checked = prefs.CountdownSound,
+                Bounds = Box(16, 247, 380, 26), ForeColor = Paper, Enabled = countdown.Value > 0 };
+            countdown.ValueChanged += delegate { countdownSound.Enabled = countdown.Value > 0; };
+            general.Controls.Add(countdownSound);
+            Caption(general, App.DisplayName, Box(16, 288, 204, 26), 15, true);
             string copyright = System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(Settings).Assembly.Location).LegalCopyright;
-            Caption(general, copyright, Box(16, 250, 210, 23), 13, false).ForeColor = Muted;
-            updates = ActionButton(general, "Check for updates", Box(240, 236, 155, 32), CheckUpdates, "Check GitHub for a newer Bean installer");
+            Caption(general, copyright, Box(16, 316, 210, 23), 13, false).ForeColor = Muted;
+            updates = ActionButton(general, "Check for updates", Box(240, 302, 155, 32), CheckUpdates, "Check GitHub for a newer Bean installer");
 
             tabs.SelectedTab = prefs.Gif ? animation : mp4;
-            var cancel = ActionButton(this, "Cancel", Box(242, 359, 86, 34), Close, "Cancel changes");
+            var cancel = ActionButton(this, "Cancel", Box(242, 425, 86, 34), Close, "Cancel changes");
             CancelButton = cancel;
-            var save = ActionButton(this, "Save", Box(338, 359, 94, 34), SaveChoices, "Save settings");
+            var save = ActionButton(this, "Save", Box(338, 425, 94, 34), SaveChoices, "Save settings");
             Accent(save, true); AcceptButton = save;
         }
 
@@ -206,6 +217,8 @@ namespace Bean
             prefs.Optimization = (GifOptimization)optimization.SelectedIndex;
             prefs.Audio = (AudioQuality)audio.SelectedIndex;
             prefs.Video60Fps = video60Fps.Checked;
+            prefs.CountdownSeconds = (int)countdown.Value;
+            prefs.CountdownSound = countdownSound.Checked;
             prefs.Folder = recordingFolder.Text;
             prefs.OpenFolderAfterSave = openFolderAfterSave.Checked;
             prefs.QuickCapture = quick.Checked; prefs.Save(); DialogResult = DialogResult.OK;

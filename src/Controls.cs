@@ -1,6 +1,8 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Media;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -13,13 +15,36 @@ namespace Bean
         {
             get { var p = base.CreateParams; p.ExStyle |= 0x08000000 | 0x80 | 0x20; return p; }
         }
-        public Outline(Rectangle area)
+        readonly Label count;
+        readonly Rectangle inside;
+        public Outline(Rectangle area, int side)
         {
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true;
             StartPosition = FormStartPosition.Manual; Rectangle outer = area; outer.Inflate(2, 2);
             Bounds = outer; BackColor = BeanForm.Leaf;
-            var ring = new Region(new Rectangle(Point.Empty, outer.Size));
-            ring.Exclude(new Rectangle(2, 2, area.Width, area.Height)); Region = ring;
+            inside = new Rectangle(2, 2, area.Width, area.Height);
+            count = new Label { Size = new Size(side, side), Location = new Point((outer.Width - side) / 2, (outer.Height - side) / 2),
+                BackColor = BeanForm.Ink, ForeColor = BeanForm.Leaf, TextAlign = ContentAlignment.MiddleCenter,
+                Font = new Font("Segoe UI", side * 0.62f, FontStyle.Bold, GraphicsUnit.Pixel), Visible = false };
+            Controls.Add(count);
+            SetOutlineRegion(false);
+        }
+        void SetOutlineRegion(bool showCount)
+        {
+            var ring = new Region(ClientRectangle);
+            ring.Exclude(inside);
+            if (showCount) ring.Union(count.Bounds);
+            Region = ring;
+        }
+        public void ShowCount(int seconds)
+        {
+            if (!inside.Contains(count.Bounds)) return;
+            count.Text = seconds.ToString();
+            if (!count.Visible) { SetOutlineRegion(true); count.Show(); }
+        }
+        public void ClearCount()
+        {
+            if (count.Visible) { count.Hide(); SetOutlineRegion(false); }
         }
     }
 
@@ -35,6 +60,9 @@ namespace Bean
         readonly Button pause, finish, discard;
         readonly Panel readyFormat;
         readonly Timer timer = new Timer { Interval = 150 };
+        readonly Stopwatch countdownClock = new Stopwatch();
+        readonly SoundPlayer tickSound = new SoundPlayer(typeof(RecordBar).Assembly.GetManifestResourceStream("Bean.Tick.wav"));
+        int lastCount;
         readonly Outline border;
         readonly NotifyIcon tray;
         readonly ContextMenuStrip menu;
@@ -71,14 +99,14 @@ namespace Bean
             readyFormat.Controls.Add(new FormatSwitch(prefs, Box(10, 21, 141, 30)));
             Controls.Add(readyFormat); readyFormat.BringToFront();
             discard.Visible = false;
-            border = new Outline(region);
+            border = new Outline(region, Px(72));
             menu = new ContextMenuStrip();
             menu.Items.Add("Pause / Resume", null, delegate { Toggle(); });
             menu.Items.Add("Finish and save", null, delegate { End(false); });
             menu.Items.Add("Discard…", null, delegate { AskDiscard(); });
             tray = new NotifyIcon { Icon = Icon, Text = "Bean • Recording", ContextMenuStrip = menu };
             tray.MouseClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) { WindowState = FormWindowState.Normal; Activate(); } };
-            timer.Tick += delegate { timerText.Text = Clock(recording.Elapsed); };
+            timer.Tick += delegate { UpdateTimer(); };
         }
         internal static string Clock(TimeSpan t)
         { return t.TotalHours >= 1 ? ((long)t.TotalHours) + ":" + t.ToString(@"mm\:ss") : t.ToString(@"mm\:ss"); }
@@ -95,11 +123,37 @@ namespace Bean
             if (!started && key == Keys.Enter) { StartWhenReady(); return true; }
             return base.ProcessCmdKey(ref m, key);
         }
-        internal async void StartWhenReady()
+        internal void StartWhenReady()
         {
-            if (started || !Visible || IsDisposed) return;
+            if (started || countdownClock.IsRunning || !Visible || IsDisposed) return;
+            readyFormat.Hide();
+            if (prefs.CountdownSeconds == 0) { StartRecording(); return; }
+            Text = "Bean • Countdown";
+            status.Text = "STARTING IN";
+            pause.Visible = false;
+            countdownClock.Start();
+            UpdateTimer();
+            timer.Start();
+        }
+        void UpdateTimer()
+        {
+            if (!countdownClock.IsRunning) { timerText.Text = Clock(recording.Elapsed); return; }
+            int remaining = prefs.CountdownSeconds - (int)countdownClock.Elapsed.TotalSeconds;
+            if (remaining <= 0) { StartRecording(); return; }
+            if (remaining == lastCount) return;
+            lastCount = remaining;
+            timerText.Text = remaining + " s";
+            border.ShowCount(remaining);
+            if (prefs.CountdownSound) tickSound.Play();
+        }
+        async void StartRecording()
+        {
+            countdownClock.Reset();
+            border.ClearCount();
+            timerText.Text = "00:00";
+            pause.Visible = true;
             if (!prefs.QuickCapture) ReleaseEscape();
-            started = true; readyFormat.Hide();
+            started = true;
             Text = "Bean recording";
             status.Text = prefs.Gif ? "REC  ·  GIF" : "REC  ·  MP4";
             pause.Text = "Pause"; SetHint(pause, "Pause or resume (Ctrl+Shift+Space)"); Accent(pause, false);
@@ -154,7 +208,11 @@ namespace Bean
             menu.Enabled = false; recording.Stop();
         }
         protected override void OnFormClosing(FormClosingEventArgs e)
-        { if (started && !complete) { e.Cancel = true; End(false); } base.OnFormClosing(e); }
+        {
+            if (started && !complete) { e.Cancel = true; End(false); }
+            else { timer.Stop(); countdownClock.Reset(); }
+            base.OnFormClosing(e);
+        }
         protected override void WndProc(ref Message m)
         {
             if (started && m.Msg == 0x312)
@@ -168,7 +226,7 @@ namespace Bean
         { UnregisterHotKey(Handle, 1); UnregisterHotKey(Handle, 2); base.OnHandleDestroyed(e); }
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { timer.Dispose(); tray.Dispose(); menu.Dispose(); border.Dispose(); }
+            if (disposing) { timer.Dispose(); tickSound.Dispose(); tray.Dispose(); menu.Dispose(); border.Dispose(); }
             base.Dispose(disposing);
         }
     }

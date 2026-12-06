@@ -15,7 +15,7 @@ Bean supports 64-bit Windows 10 version 2004 or later and Windows 11. Windows N 
 ## Record a clip
 
 1. Click **MP4** or **GIF** in the **Format** switch on the floating panel or area picker. A green checkmark marks your selection. You can also switch on the ready bar before pressing **Start** in panel-first mode. **Folder…** sets the save location (initially **Videos\Bean**).
-2. Drag a rectangle. Releasing the mouse starts recording. **Esc** cancels selection. A capture started from the hidden listener returns to the background when cancelled or finished.
+2. Drag a rectangle. Releasing the mouse starts a three-second countdown. The number appears over the selected area and on the recording bar, with a soft tick each second. Clear **Play countdown ticks** to mute it. Change the delay in **Settings → General → Start countdown** (0–60 seconds). Set it to **0** to record immediately. **Esc** or **Cancel** during the countdown cancels the capture without creating a file. **Esc** cancels selection. A capture started from the hidden listener returns to the background when cancelled or finished.
 3. Click **Pause**, **Resume**, or **Finish**. With quick capture on, **Esc** during recording finishes and saves the clip. File Explorer opens the folder containing the saved clip. To change the destination for both formats, go to **Settings → General → Recording folder → Browse…** and click **Save**. Clear **Open folder after saving a recording** there to turn off automatic opening. Open the floating panel for **Open folder**, **Play last clip**, and **Record**.
 4. Click **Record** or use the capture shortcut shown on the panel to select again.
 

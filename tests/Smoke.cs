@@ -334,7 +334,7 @@ namespace Bean
             string path = Path.Combine(folder, "preferences.txt");
             File.WriteAllLines(path, new string[] { "gif", folder });
             var prefs = new Preferences(path);
-            if (!prefs.OpenFolderAfterSave || prefs.Shortcut != CaptureShortcut.Default || prefs.Audio != AudioQuality.Compact || prefs.Optimization != GifOptimization.Balanced || prefs.GifColors != 256 || !prefs.GifDither || prefs.Video60Fps || !prefs.QuickCapture || !prefs.Gif || prefs.Folder != folder || prefs.VideoQuality != Quality.Balanced)
+            if (prefs.CountdownSeconds != 3 || !prefs.CountdownSound || !prefs.OpenFolderAfterSave || prefs.Shortcut != CaptureShortcut.Default || prefs.Audio != AudioQuality.Compact || prefs.Optimization != GifOptimization.Balanced || prefs.GifColors != 256 || !prefs.GifDither || prefs.Video60Fps || !prefs.QuickCapture || !prefs.Gif || prefs.Folder != folder || prefs.VideoQuality != Quality.Balanced)
                 throw new Exception("Legacy preferences failed to load.");
             using (var settings = new Settings(prefs))
             {
@@ -352,6 +352,8 @@ namespace Bean
                         gifChoices.Single(b => b.AccessibleName == "GIF quality").SelectedIndex = (int)Quality.Small;
                         gif.Controls.OfType<CheckBox>().Single().Checked = false;
                         tabs.SelectedTab = general;
+                        general.Controls.OfType<NumericUpDown>().Single().Value = 8;
+                        general.Controls.OfType<CheckBox>().Single(b => b.Text == "Play countdown ticks").Checked = false;
                         general.Controls.OfType<CheckBox>().Single(b => b.Text == "Quick capture on open").Checked = false;
                         general.Controls.OfType<CheckBox>().Single(b => b.Text == "Open folder after saving a recording").Checked = false;
                         general.Controls.OfType<TextBox>().Single(b => b.AccessibleName == "Recording folder").Text = Path.Combine(folder, "Saved clips");
@@ -378,15 +380,16 @@ namespace Bean
                     tabs.SelectedIndex = 1;
                     tabs.SelectedTab.Controls.OfType<CheckBox>().Single().Checked = true;
                     tabs.SelectedIndex = 2;
+                    tabs.SelectedTab.Controls.OfType<NumericUpDown>().Single().Value = 0;
                     tabs.SelectedTab.Controls.OfType<TextBox>().Single().Text = folder;
                     tabs.SelectedTab.Controls.OfType<CheckBox>().Single(b => b.Text == "Open folder after saving a recording").Checked = true;
                     settings.Controls.OfType<Button>().Single(b => b.Text == "Cancel").PerformClick();
                 };
                 settings.ShowDialog();
-                if (prefs.OpenFolderAfterSave || prefs.Folder != Path.Combine(folder, "Saved clips") || prefs.Gif || !prefs.Video60Fps || prefs.GifDither) throw new Exception("Cancel applied pending tab edits.");
+                if (prefs.CountdownSeconds != 8 || prefs.OpenFolderAfterSave || prefs.Folder != Path.Combine(folder, "Saved clips") || prefs.Gif || !prefs.Video60Fps || prefs.GifDither) throw new Exception("Cancel applied pending tab edits.");
             }
             var restored = new Preferences(path);
-            if (restored.Shortcut != (Keys.Control | Keys.Shift | Keys.F8) || restored.Audio != AudioQuality.High || restored.Optimization != GifOptimization.Strong || restored.GifColors != 128 || restored.GifDither || !restored.Video60Fps || restored.QuickCapture || restored.VideoQuality != Quality.High || restored.GifQuality != Quality.Small ||
+            if (restored.CountdownSeconds != 8 || restored.CountdownSound || restored.Shortcut != (Keys.Control | Keys.Shift | Keys.F8) || restored.Audio != AudioQuality.High || restored.Optimization != GifOptimization.Strong || restored.GifColors != 128 || restored.GifDither || !restored.Video60Fps || restored.QuickCapture || restored.VideoQuality != Quality.High || restored.GifQuality != Quality.Small ||
                 !restored.Gif || restored.OpenFolderAfterSave || restored.Folder != Path.Combine(folder, "Saved clips")) throw new Exception("Settings failed to round trip.");
             foreach (Quality quality in Enum.GetValues(typeof(Quality)))
             {
@@ -419,6 +422,41 @@ namespace Bean
                 if (found != null) return found;
             }
             return null;
+        }
+        static void CheckCountdown(string folder, Rectangle region)
+        {
+            var prefs = new Preferences(Path.Combine(folder, "timer-prefs.txt")) {
+                Folder = Path.Combine(folder, "countdown clips"), QuickCapture = true, CountdownSeconds = 2, Gif = true
+            };
+            foreach (bool cancel in new bool[] { true, false })
+            using (var bar = new RecordBar(region, prefs))
+            using (var driver = new Timer { Interval = 60 })
+            {
+                var wall = new Stopwatch();
+                bool sawCountdown = false;
+                bar.Shown += delegate { wall.Start(); };
+                driver.Tick += delegate
+                {
+                    if (wall.Elapsed.TotalSeconds > 8) throw new Exception("Countdown timed out.");
+                    if (wall.Elapsed.TotalMilliseconds < 1400)
+                    {
+                        if (Directory.Exists(prefs.Folder) || bar.Duration != TimeSpan.Zero || bar.Text != "Bean • Countdown")
+                            throw new Exception("Capture began during the countdown.");
+                        sawCountdown = true;
+                        bar.StartWhenReady(); // Repeated shortcut must not skip or reset the timer.
+                        if (cancel) SendMessage(bar.Handle, 0x312, (IntPtr)27, IntPtr.Zero);
+                    }
+                    else if (bar.Duration.TotalMilliseconds >= 350)
+                    {
+                        if (wall.Elapsed.TotalSeconds < 2) throw new Exception("Countdown ended early.");
+                        Click(bar, "✓  Finish");
+                    }
+                };
+                driver.Start(); bar.ShowDialog(); driver.Stop();
+                if (!sawCountdown || (cancel ? bar.Saved != null || Directory.Exists(prefs.Folder) : !File.Exists(bar.Saved)))
+                    throw new Exception("Countdown capture outcome was incorrect.");
+            }
+            Console.WriteLine("Timed GIF start, duplicate shortcut, and Escape without creating a file passed.");
         }
         static void CheckQuickCapture(string folder, Rectangle region)
         {
@@ -572,12 +610,12 @@ namespace Bean
                     if (args.Length > 1 && args[1] == "audio") { CheckAudio(args[0], region); return 0; }
                     if (args.Length > 1 && args[1] == "quick")
                     {
-                        CheckGifColours(args[0]); CheckGifGradient(); CheckGifOptimization(args[0]); CheckOptions(args[0]); CheckQuickCapture(args[0], region); CheckBackground(args[0]); return 0;
+                        CheckGifColours(args[0]); CheckGifGradient(); CheckGifOptimization(args[0]); CheckOptions(args[0]); CheckCountdown(args[0], region); CheckQuickCapture(args[0], region); CheckBackground(args[0]); return 0;
                     }
                     foreach (bool gif in new bool[] { false, true })
                     {
                         int extraMs = args.Length > 1 && !gif ? 65000 : 0;
-                        var prefs = new Preferences(Path.Combine(args[0], "ready-preferences.txt")) { Folder = args[0], Gif = !gif, QuickCapture = false, Video60Fps = true, VideoQuality = Quality.Small, GifQuality = Quality.High };
+                        var prefs = new Preferences(Path.Combine(args[0], "ready-preferences.txt")) { Folder = args[0], Gif = !gif, QuickCapture = false, CountdownSeconds = 0, Video60Fps = true, VideoQuality = Quality.Small, GifQuality = Quality.High };
                         using (var picker = new Picker(prefs))
                         {
                             picker.Shown += delegate

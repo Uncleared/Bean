@@ -45,6 +45,6 @@ try {
 } finally { $icon.Dispose() }
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 $sources = (Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'src') -Filter '*.cs').FullName
-& $compiler /nologo /target:winexe /platform:x64 /optimize+ /unsafe+ /codepage:65001 "/win32icon:$iconPath" "/win32manifest:$PSScriptRoot/Bean.manifest" "/out:$out/Bean.exe" /r:System.Net.Http.dll /r:System.Runtime.Serialization.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll $sources
+& $compiler /nologo /target:winexe /platform:x64 /optimize+ /unsafe+ /codepage:65001 "/resource:$PSScriptRoot/src/Tick.wav,Bean.Tick.wav" "/win32icon:$iconPath" "/win32manifest:$PSScriptRoot/Bean.manifest" "/out:$out/Bean.exe" /r:System.Net.Http.dll /r:System.Runtime.Serialization.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll $sources
 if ($LASTEXITCODE) { throw 'Bean compilation failed.' }
 Get-Item (Join-Path $out 'Bean.exe') | Select-Object FullName, Length

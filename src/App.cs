@@ -60,6 +60,9 @@ namespace Bean
         public Quality VideoQuality = Quality.Balanced, GifQuality = Quality.Balanced;
         public bool QuickCapture = true;
         public bool OpenFolderAfterSave = true;
+        public const int MaxCountdownSeconds = 60;
+        public int CountdownSeconds = 3;
+        public bool CountdownSound = true;
         public bool Video60Fps;
         public int GifColors = 256;
         public bool GifDither = true;
@@ -87,6 +90,10 @@ namespace Bean
             int chord;
             if (lines.Length > 10 && int.TryParse(lines[10], out chord) && CaptureShortcut.Valid((Keys)chord)) Shortcut = (Keys)chord;
             OpenFolderAfterSave = lines.Length <= 11 || lines[11] != "stay";
+            int seconds;
+            if (lines.Length > 12 && int.TryParse(lines[12], out seconds) && seconds >= 0 && seconds <= MaxCountdownSeconds)
+                CountdownSeconds = seconds;
+            CountdownSound = lines.Length <= 13 || lines[13] != "mute";
         }
         static Quality ParseQuality(string value)
         {
@@ -101,7 +108,7 @@ namespace Bean
                 string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try
                 {
-                    File.WriteAllLines(temp, new string[] { Gif ? "gif" : "mp4", Folder, VideoQuality.ToString(), GifQuality.ToString(), QuickCapture ? "quick" : "panel", Video60Fps ? "60" : "preset", GifColors.ToString(), GifDither ? "dither" : "plain", Optimization.ToString(), Audio.ToString(), ((int)Shortcut).ToString(), OpenFolderAfterSave ? "open" : "stay" });
+                    File.WriteAllLines(temp, new string[] { Gif ? "gif" : "mp4", Folder, VideoQuality.ToString(), GifQuality.ToString(), QuickCapture ? "quick" : "panel", Video60Fps ? "60" : "preset", GifColors.ToString(), GifDither ? "dither" : "plain", Optimization.ToString(), Audio.ToString(), ((int)Shortcut).ToString(), OpenFolderAfterSave ? "open" : "stay", CountdownSeconds.ToString(), CountdownSound ? "tick" : "mute" });
                     if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
                 }
                 finally { if (File.Exists(temp)) File.Delete(temp); }
