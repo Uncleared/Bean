@@ -102,7 +102,7 @@ namespace Bean
 
         static void CheckLauncher(string folder, Rectangle region)
         {
-            var prefs = new Preferences(Path.Combine(folder, "launcher-prefs.txt")) { Folder = folder, QuickCapture = false, OpenFolderAfterSave = false };
+            var prefs = new Preferences(Path.Combine(folder, "launcher-prefs.txt")) { Folder = folder, QuickCapture = false, OpenFolderAfterSave = false, CountdownSeconds = 7 };
             using (var home = new Home(prefs, false, delegate { throw new Exception("Opened a folder despite opt-out."); }))
             using (var driver = new Timer { Interval = 100 })
             {
@@ -116,11 +116,20 @@ namespace Bean
                     if (step == -3 && home.Visible)
                     {
                         if (!home.TopMost || !EscapeAvailable(home.Handle)) throw new Exception("Idle panel or Escape ownership is wrong.");
+                        var toggle = home.Controls.OfType<CountdownSwitch>().Single();
+                        if (!toggle.Visible || !toggle.Checked || !toggle.Text.Contains("7 s")) throw new Exception("Main countdown switch is missing its delay.");
+                        SendMessage(toggle.Handle, 0xF5, IntPtr.Zero, IntPtr.Zero); // BM_CLICK
+                        var restored = new Preferences(Path.Combine(folder, "launcher-prefs.txt"));
+                        if (restored.CountdownSeconds != 0 || restored.CountdownDelay != 7) throw new Exception("Countdown switch lost the preferred delay.");
                         step++;
                         home.Controls.OfType<Button>().Single(b => b.Text == "Record").PerformClick();
                     }
                     else if (step == -2 && picker != null && picker.Visible)
                     {
+                        var toggle = picker.Controls.OfType<Panel>().Single().Controls.OfType<CountdownSwitch>().Single();
+                        if (toggle.Checked) throw new Exception("Picker ignored the main countdown switch.");
+                        SendMessage(toggle.Handle, 0xF5, IntPtr.Zero, IntPtr.Zero);
+                        if (prefs.CountdownSeconds != 7) throw new Exception("Picker failed to restore the delay.");
                         Point a = picker.PointToClient(region.Location);
                         SendMessage(picker.Handle, 0x201, (IntPtr)1, Coords(a));
                         SendMessage(picker.Handle, 0x200, (IntPtr)1, Coords(new Point(a.X + 40, a.Y + 30)));
@@ -131,6 +140,9 @@ namespace Bean
                     {
                         if (!home.TopMost || !EscapeAvailable(home.Handle) || Directory.GetFiles(folder, "Bean *").Length != count)
                             throw new Exception("Escape during drag failed to return to idle.");
+                        var toggle = home.Controls.OfType<CountdownSwitch>().Single();
+                        if (!toggle.Checked) throw new Exception("Panel did not reflect the picker change.");
+                        SendMessage(toggle.Handle, 0xF5, IntPtr.Zero, IntPtr.Zero);
                         step++;
                     }
                     else if (step == 0 && home.Visible)
@@ -158,6 +170,7 @@ namespace Bean
                     else if (step == 5 && bar != null && bar.Visible)
                     {
                         step++; SendMessage(home.Handle, 0x312, (IntPtr)23, IntPtr.Zero);
+                        if (bar.Text != "Bean recording") throw new Exception("Countdown was not skipped.");
                     }
                     else if (step == 6 && bar != null && bar.Duration.TotalSeconds > 0.5)
                     {

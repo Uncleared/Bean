@@ -61,7 +61,17 @@ namespace Bean
         public bool QuickCapture = true;
         public bool OpenFolderAfterSave = true;
         public const int MaxCountdownSeconds = 60;
-        public int CountdownSeconds = 3;
+        public bool CountdownEnabled = true;
+        public int CountdownDelay { get; private set; }
+        public int CountdownSeconds
+        {
+            get { return CountdownEnabled ? CountdownDelay : 0; }
+            set
+            {
+                CountdownEnabled = value > 0;
+                if (CountdownEnabled) CountdownDelay = value;
+            }
+        }
         public bool CountdownSound = true;
         public bool Video60Fps;
         public int GifColors = 256;
@@ -73,6 +83,7 @@ namespace Bean
         internal Preferences(string path)
         {
             this.path = path;
+            CountdownDelay = 3;
             if (!File.Exists(path)) return;
             string[] lines = File.ReadAllLines(path);
             Gif = lines.Length > 0 && lines[0] == "gif";
@@ -94,6 +105,8 @@ namespace Bean
             if (lines.Length > 12 && int.TryParse(lines[12], out seconds) && seconds >= 0 && seconds <= MaxCountdownSeconds)
                 CountdownSeconds = seconds;
             CountdownSound = lines.Length <= 13 || lines[13] != "mute";
+            if (!CountdownEnabled && lines.Length > 14 && int.TryParse(lines[14], out seconds) && seconds > 0 && seconds <= MaxCountdownSeconds)
+                CountdownDelay = seconds;
         }
         static Quality ParseQuality(string value)
         {
@@ -108,7 +121,7 @@ namespace Bean
                 string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try
                 {
-                    File.WriteAllLines(temp, new string[] { Gif ? "gif" : "mp4", Folder, VideoQuality.ToString(), GifQuality.ToString(), QuickCapture ? "quick" : "panel", Video60Fps ? "60" : "preset", GifColors.ToString(), GifDither ? "dither" : "plain", Optimization.ToString(), Audio.ToString(), ((int)Shortcut).ToString(), OpenFolderAfterSave ? "open" : "stay", CountdownSeconds.ToString(), CountdownSound ? "tick" : "mute" });
+                    File.WriteAllLines(temp, new string[] { Gif ? "gif" : "mp4", Folder, VideoQuality.ToString(), GifQuality.ToString(), QuickCapture ? "quick" : "panel", Video60Fps ? "60" : "preset", GifColors.ToString(), GifDither ? "dither" : "plain", Optimization.ToString(), Audio.ToString(), ((int)Shortcut).ToString(), OpenFolderAfterSave ? "open" : "stay", CountdownSeconds.ToString(), CountdownSound ? "tick" : "mute", CountdownDelay.ToString() });
                     if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
                 }
                 finally { if (File.Exists(temp)) File.Delete(temp); }
@@ -170,6 +183,31 @@ namespace Bean
         { b.BackColor = active ? Leaf : Soft; b.ForeColor = active ? Ink : Paper; }
         protected override void Dispose(bool disposing)
         { if (disposing) tips.Dispose(); base.Dispose(disposing); }
+    }
+
+    sealed class CountdownSwitch : CheckBox
+    {
+        readonly Preferences prefs;
+        public CountdownSwitch(Preferences prefs, Rectangle bounds)
+        {
+            this.prefs = prefs;
+            Bounds = bounds;
+            AccessibleName = "Countdown";
+            ForeColor = BeanForm.Paper;
+            Cursor = Cursors.Hand;
+            RefreshSelection();
+            CheckedChanged += delegate
+            {
+                if (Checked == prefs.CountdownEnabled) return;
+                prefs.CountdownEnabled = Checked;
+                prefs.Save();
+            };
+        }
+        public void RefreshSelection()
+        {
+            Text = "Countdown (" + prefs.CountdownDelay + " s)";
+            Checked = prefs.CountdownEnabled;
+        }
     }
 
     sealed class FormatSwitch : Panel
@@ -252,6 +290,7 @@ namespace Bean
         readonly Panel dock;
         readonly Label instruction;
         readonly FormatSwitch format;
+        readonly CountdownSwitch countdown;
         Point anchor, current;
         bool dragging;
         public Rectangle Selection { get; private set; }
@@ -274,8 +313,10 @@ namespace Bean
             Caption(dock, "Format", Box(228, 0, 128, 23), 12, true);
             format = new FormatSwitch(prefs, Box(228, 24, 131, 32));
             dock.Controls.Add(format);
-            ActionButton(dock, "Folder…", Box(368, 14, 89, 36), PickFolder, "Choose where to save recordings");
-            ActionButton(dock, "Settings", Box(465, 14, 89, 36), ShowSettings, "Quality and startup settings");
+            ActionButton(dock, "Folder…", Box(368, 3, 89, 29), PickFolder, "Choose where to save recordings");
+            ActionButton(dock, "Settings", Box(465, 3, 89, 29), ShowSettings, "Quality and startup settings");
+            countdown = new CountdownSwitch(prefs, Box(368, 33, 186, 28));
+            dock.Controls.Add(countdown);
             ActionButton(dock, "×", Box(566, 14, 40, 36), Close, "Cancel selection (Esc)");
         }
         void UpdateInstruction()
@@ -284,7 +325,7 @@ namespace Bean
         {
             ReleaseEscape();
             try { using (var settings = new Settings(prefs, setShortcut)) settings.ShowDialog(this); }
-            finally { UpdateInstruction(); WatchEscape(); }
+            finally { UpdateInstruction(); countdown.RefreshSelection(); WatchEscape(); }
         }
         void PickFolder()
         {

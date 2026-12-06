@@ -22,6 +22,7 @@ namespace Bean
         readonly Label shortcut, message;
         readonly Button play;
         readonly FormatSwitch format;
+        readonly CountdownSwitch countdown;
         Form current;
         RecordBar bar;
         string lastFile;
@@ -44,12 +45,15 @@ namespace Bean
             Accent(record, true);
             shortcut = Caption(this, "Ctrl+Alt+B", Box(124, 8, 136, 36), 13, false);
             ActionButton(this, "Open folder", Box(262, 9, 100, 35), OpenFolder, "Open recordings folder");
-            Caption(this, "Format", Box(12, 49, 100, 32), 14, true);
-            format = new FormatSwitch(prefs, Box(124, 49, 238, 32));
+            Caption(this, "Format", Box(12, 49, 55, 32), 14, true);
+            format = new FormatSwitch(prefs, Box(70, 49, 134, 32));
             Controls.Add(format);
+            countdown = new CountdownSwitch(prefs, Box(218, 49, 144, 32));
+            Controls.Add(countdown);
             ActionButton(this, "Settings", Box(10, 90, 105, 29), delegate
             {
                 using (var settings = new Settings(prefs, TrySetShortcut)) settings.ShowDialog(this);
+                countdown.RefreshSelection();
             }, "Quality and startup settings");
             message = Caption(this, "Ready", Box(124, 90, 134, 30), 13, false);
             message.ForeColor = Leaf;
@@ -198,6 +202,7 @@ namespace Bean
             {
                 current = null; bar = null; selecting = false;
                 format.RefreshSelection();
+                countdown.RefreshSelection();
                 tray.Visible = true;
                 if (!background) ShowPanel();
             }
