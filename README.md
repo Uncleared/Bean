@@ -61,7 +61,7 @@ Bean crops each update to the changed area and combines repeated frames while pr
 
 Enable **Settings → MP4 → Record at 60 fps** to use a 60 fps target with any MP4 quality preset. The preset still controls resolution and encoding quality. Actual capture speed depends on the selected area and available CPU. With the option off, Bean uses the frame rates in the table.
 
-MP4 includes sound playing through your default Windows speakers or headphones. **Settings → MP4 → Audio** offers **Compact (96 kbps, default)**, **Balanced (128 kbps)**, **High (192 kbps)** and **Off**. The enabled presets use stereo AAC. Pause and resume apply to sound and video together. GIF recordings are silent.
+MP4 includes sound playing through your default Windows speakers or headphones. Click **System audio** on the floating panel to mute or unmute your next MP4. Unmuting restores your last audio quality. **Settings → MP4 → Audio** offers **Compact (96 kbps, default)**, **Balanced (128 kbps)**, **High (192 kbps)** and **Off**. The enabled presets use stereo AAC. Pause and resume apply to sound and video together. GIF recordings are silent.
 
 Bean writes to disk as it records and imposes no duration cap. Recording requires an active Windows desktop and available storage. If free space drops below 32 MiB, Bean attempts to finish the current file. Pause time is excluded from the clip. Files stay in the selected folder until you choose to share them.
 

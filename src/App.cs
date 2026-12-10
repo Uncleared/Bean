@@ -76,7 +76,13 @@ namespace Bean
         public bool Video60Fps;
         public int GifColors = 256;
         public bool GifDither = true;
-        public AudioQuality Audio = AudioQuality.Compact;
+        AudioQuality audio = AudioQuality.Compact;
+        public AudioQuality LastAudioQuality { get; private set; }
+        public AudioQuality Audio
+        {
+            get { return audio; }
+            set { audio = value; if (value != AudioQuality.Off) LastAudioQuality = value; }
+        }
         public Keys Shortcut = CaptureShortcut.Default;
         public GifOptimization Optimization = GifOptimization.Balanced;
         public Preferences() : this(defaultPath) { }
@@ -84,6 +90,7 @@ namespace Bean
         {
             this.path = path;
             CountdownDelay = 3;
+            LastAudioQuality = AudioQuality.Compact;
             if (!File.Exists(path)) return;
             string[] lines = File.ReadAllLines(path);
             Gif = lines.Length > 0 && lines[0] == "gif";
@@ -107,6 +114,8 @@ namespace Bean
             CountdownSound = lines.Length <= 13 || lines[13] != "mute";
             if (!CountdownEnabled && lines.Length > 14 && int.TryParse(lines[14], out seconds) && seconds > 0 && seconds <= MaxCountdownSeconds)
                 CountdownDelay = seconds;
+            if (Audio == AudioQuality.Off && lines.Length > 15 && Enum.TryParse(lines[15], true, out audio) &&
+                audio != AudioQuality.Off && Enum.IsDefined(typeof(AudioQuality), audio)) LastAudioQuality = audio;
         }
         static Quality ParseQuality(string value)
         {
@@ -121,7 +130,7 @@ namespace Bean
                 string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try
                 {
-                    File.WriteAllLines(temp, new string[] { Gif ? "gif" : "mp4", Folder, VideoQuality.ToString(), GifQuality.ToString(), QuickCapture ? "quick" : "panel", Video60Fps ? "60" : "preset", GifColors.ToString(), GifDither ? "dither" : "plain", Optimization.ToString(), Audio.ToString(), ((int)Shortcut).ToString(), OpenFolderAfterSave ? "open" : "stay", CountdownSeconds.ToString(), CountdownSound ? "tick" : "mute", CountdownDelay.ToString() });
+                    File.WriteAllLines(temp, new string[] { Gif ? "gif" : "mp4", Folder, VideoQuality.ToString(), GifQuality.ToString(), QuickCapture ? "quick" : "panel", Video60Fps ? "60" : "preset", GifColors.ToString(), GifDither ? "dither" : "plain", Optimization.ToString(), Audio.ToString(), ((int)Shortcut).ToString(), OpenFolderAfterSave ? "open" : "stay", CountdownSeconds.ToString(), CountdownSound ? "tick" : "mute", CountdownDelay.ToString(), LastAudioQuality.ToString() });
                     if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
                 }
                 finally { if (File.Exists(temp)) File.Delete(temp); }
@@ -222,6 +231,7 @@ namespace Bean
     {
         readonly Preferences prefs;
         readonly RadioButton mp4, gif;
+        public event EventHandler SelectionChanged;
 
         public FormatSwitch(Preferences prefs, Rectangle bounds)
         {
@@ -244,7 +254,11 @@ namespace Bean
                 option.Text = active ? "✓ " + label : label;
                 option.BackColor = active ? BeanForm.Leaf : BeanForm.Soft;
                 option.ForeColor = active ? BeanForm.Ink : BeanForm.Paper;
-                if (active && prefs.Gif != isGif) { prefs.Gif = isGif; prefs.Save(); }
+                if (active && prefs.Gif != isGif)
+                {
+                    prefs.Gif = isGif; prefs.Save();
+                    if (SelectionChanged != null) SelectionChanged(this, EventArgs.Empty);
+                }
             };
             Controls.Add(option); return option;
         }

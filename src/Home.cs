@@ -24,6 +24,7 @@ namespace Bean
         readonly Button play;
         readonly FormatSwitch format;
         readonly CountdownSwitch countdown;
+        readonly CheckBox audio;
         Form current;
         RecordBar bar;
         string lastFile;
@@ -39,7 +40,7 @@ namespace Bean
             silentStart = background = startInBackground;
             Text = App.DisplayName; TopMost = true;
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
-            ClientSize = new Size(Px(388), Px(235));
+            ClientSize = new Size(Px(388), Px(279));
             Rectangle work = Screen.FromPoint(Cursor.Position).WorkingArea;
             Location = new Point(Math.Max(work.Left, work.Right - Width - Px(16)), work.Top + Px(16));
 
@@ -65,11 +66,25 @@ namespace Bean
             countdown = new CountdownSwitch(prefs, Box(214, 130, 156, 34), true);
             Controls.Add(countdown); countdown.TabIndex = 2;
 
-            var folder = ActionButton(this, "Open folder", Box(18, 185, 176, 36), OpenFolder, "Open recordings folder");
-            var settingsButton = ActionButton(this, "Settings", Box(214, 185, 156, 36), delegate
+            Caption(this, "System audio", Box(18, 173, 176, 34), 13, true).ForeColor = Muted;
+            audio = new CheckBox { Bounds = Box(214, 173, 156, 34), Padding = new Padding(Px(11), 0, 0, 0),
+                BackColor = Soft, ForeColor = Paper, AccessibleName = "Record system audio", Cursor = Cursors.Hand, TabIndex = 3 };
+            Controls.Add(audio);
+            audio.Click += delegate
+            {
+                prefs.Audio = audio.Checked ? prefs.LastAudioQuality : AudioQuality.Off;
+                prefs.Save();
+                RefreshAudio();
+            };
+            format.SelectionChanged += delegate { RefreshAudio(); };
+            RefreshAudio();
+
+            var folder = ActionButton(this, "Open folder", Box(18, 229, 176, 36), OpenFolder, "Open recordings folder");
+            var settingsButton = ActionButton(this, "Settings", Box(214, 229, 156, 36), delegate
             {
                 using (var settings = new Settings(prefs, TrySetShortcut)) settings.ShowDialog(this);
                 countdown.RefreshSelection();
+                RefreshAudio();
             }, "Quality and startup settings");
             foreach (Button button in new Button[] { folder, settingsButton })
             {
@@ -78,7 +93,7 @@ namespace Bean
                 button.FlatAppearance.BorderColor = Soft;
                 button.FlatAppearance.MouseOverBackColor = Soft;
             }
-            folder.TabIndex = 3; settingsButton.TabIndex = 4; play.TabIndex = 5;
+            folder.TabIndex = 4; settingsButton.TabIndex = 5; play.TabIndex = 6;
             trayMenu = new ContextMenuStrip();
             trayMenu.Items.Add("Record area", null, delegate { SelectRegion(); });
             trayMenu.Items.Add("Show panel", null, delegate { ShowPanel(); });
@@ -97,7 +112,7 @@ namespace Bean
                 e.Graphics.FillEllipse(brush, Box(18, 19, 6, 6));
             }
             using (var pen = new Pen(Soft))
-                e.Graphics.DrawLine(pen, Px(18), Px(175), ClientSize.Width - Px(18), Px(175));
+                e.Graphics.DrawLine(pen, Px(18), Px(219), ClientSize.Width - Px(18), Px(219));
         }
 
         void PaintRecord(object sender, PaintEventArgs e)
@@ -106,6 +121,13 @@ namespace Bean
             using (var brush = new SolidBrush(Ink)) e.Graphics.FillEllipse(brush, Box(16, 18, 10, 10));
             TextRenderer.DrawText(e.Graphics, captureShortcut, Font, Box(141, 0, 197, 46), Ink,
                 TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+        }
+
+        void RefreshAudio()
+        {
+            audio.Enabled = !prefs.Gif;
+            audio.Checked = !prefs.Gif && prefs.Audio != AudioQuality.Off;
+            audio.Text = prefs.Gif ? "GIF is silent" : audio.Checked ? "Sound on" : "Muted";
         }
 
         void OpenFolder()
@@ -241,6 +263,7 @@ namespace Bean
                 current = null; bar = null; selecting = false;
                 format.RefreshSelection();
                 countdown.RefreshSelection();
+                RefreshAudio();
                 tray.Visible = true;
                 if (!background) ShowPanel();
             }

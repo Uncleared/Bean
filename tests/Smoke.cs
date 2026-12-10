@@ -102,7 +102,7 @@ namespace Bean
 
         static void CheckLauncher(string folder, Rectangle region)
         {
-            var prefs = new Preferences(Path.Combine(folder, "launcher-prefs.txt")) { Folder = folder, QuickCapture = false, OpenFolderAfterSave = false, CountdownSeconds = 7 };
+            var prefs = new Preferences(Path.Combine(folder, "launcher-prefs.txt")) { Folder = folder, QuickCapture = false, OpenFolderAfterSave = false, CountdownSeconds = 7, Audio = AudioQuality.High };
             using (var home = new Home(prefs, false, delegate { throw new Exception("Opened a folder despite opt-out."); }))
             using (var driver = new Timer { Interval = 100 })
             {
@@ -120,6 +120,19 @@ namespace Bean
                         if (!toggle.Visible || !toggle.Checked || !toggle.Text.Contains("7 s")) throw new Exception("Main countdown switch is missing its delay.");
                         SendMessage(toggle.Handle, 0xF5, IntPtr.Zero, IntPtr.Zero); // BM_CLICK
                         var restored = new Preferences(Path.Combine(folder, "launcher-prefs.txt"));
+                        var sound = home.Controls.OfType<CheckBox>().Single(b => b.AccessibleName == "Record system audio");
+                        if (!sound.Checked || !sound.Enabled) throw new Exception("MP4 audio switch should be on.");
+                        SendMessage(sound.Handle, 0xF5, IntPtr.Zero, IntPtr.Zero);
+                        var muted = new Preferences(Path.Combine(folder, "launcher-prefs.txt"));
+                        if (muted.Audio != AudioQuality.Off || muted.LastAudioQuality != AudioQuality.High || sound.Text != "Muted")
+                            throw new Exception("Muting failed to preserve audio quality.");
+                        FormatOption(home, "GIF").PerformClick();
+                        if (sound.Enabled || sound.Checked || sound.Text != "GIF is silent") throw new Exception("GIF audio switch is incorrect.");
+                        FormatOption(home, "MP4").PerformClick();
+                        if (!sound.Enabled || sound.Checked) throw new Exception("Format change lost mute.");
+                        SendMessage(sound.Handle, 0xF5, IntPtr.Zero, IntPtr.Zero);
+                        if (prefs.Audio != AudioQuality.High || !sound.Checked) throw new Exception("Unmute did not restore high quality.");
+                        SendMessage(sound.Handle, 0xF5, IntPtr.Zero, IntPtr.Zero);
                         if (restored.CountdownSeconds != 0 || restored.CountdownDelay != 7) throw new Exception("Countdown switch lost the preferred delay.");
                         step++;
                         home.Controls.OfType<Button>().Single(b => b.Text == "Record").PerformClick();
