@@ -17,6 +17,7 @@ namespace Bean
         Keys registeredShortcut;
         IntPtr captureKeyWindow;
         string captureShortcut;
+        readonly Timer shortcutRetry = new Timer { Interval = 3000 };
         readonly Preferences prefs;
         readonly Action<string> openSavedFolder;
         readonly Label message;
@@ -38,6 +39,7 @@ namespace Bean
             this.prefs = prefs;
             this.openSavedFolder = openSavedFolder ?? App.Open;
             silentStart = background = startInBackground;
+            shortcutRetry.Tick += delegate { RestoreShortcut(); };
             Text = App.DisplayName; TopMost = true;
             FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false;
             ClientSize = new Size(Px(388), Px(279));
@@ -139,11 +141,27 @@ namespace Bean
         {
             base.OnHandleCreated(e);
             captureKeyWindow = Handle;
-            if (!TrySetShortcut(prefs.Shortcut) && !TrySetShortcut(CaptureShortcut.Default) &&
-                !TrySetShortcut(CaptureShortcut.Default | Keys.Shift)) UpdateShortcutLabel();
+            RestoreShortcut();
+        }
+
+        void RestoreShortcut()
+        {
+            if (TrySetShortcut(prefs.Shortcut)) return;
+            if (!HotkeyAvailable && !TryRegisterShortcut(CaptureShortcut.Default))
+                TryRegisterShortcut(CaptureShortcut.Default | Keys.Shift);
+            shortcutRetry.Start();
+            UpdateShortcutLabel();
         }
 
         internal bool TrySetShortcut(Keys chord)
+        {
+            if (!TryRegisterShortcut(chord)) return false;
+            shortcutRetry.Stop();
+            UpdateShortcutLabel();
+            return true;
+        }
+
+        bool TryRegisterShortcut(Keys chord)
         {
             if (!CaptureShortcut.Valid(chord)) return false;
             if (registeredShortcut == chord) return true;
@@ -152,14 +170,19 @@ namespace Bean
             if (!RegisterHotKey(captureKeyWindow, id, CaptureShortcut.NativeModifiers(chord), chord & Keys.KeyCode)) return false;
             if (HotkeyAvailable) UnregisterHotKey(captureKeyWindow, captureKeyId);
             registeredShortcut = chord; captureKeyId = id;
-            UpdateShortcutLabel();
             return true;
         }
 
         void UpdateShortcutLabel()
         {
-            captureShortcut = HotkeyAvailable ? CaptureShortcut.Label(registeredShortcut) : "Shortcut unavailable";
-            if (record != null) record.Invalidate();
+            captureShortcut = CaptureShortcut.Label(registeredShortcut);
+            string hint = "Choose an area to record";
+            if (shortcutRetry.Enabled)
+            {
+                captureShortcut = HotkeyAvailable ? "Temporary · " + captureShortcut : "Shortcut busy · retrying";
+                hint = CaptureShortcut.Label(prefs.Shortcut) + " is in use. Bean will retry automatically.";
+            }
+            if (record != null) { SetHint(record, hint); record.Invalidate(); }
             if (tray != null) tray.Text = "Bean · " + captureShortcut;
         }
         internal bool HotkeyAvailable { get { return registeredShortcut != Keys.None; } }
@@ -171,6 +194,7 @@ namespace Bean
         protected override void OnHandleDestroyed(EventArgs e)
         {
             if (HotkeyAvailable) UnregisterHotKey(captureKeyWindow, captureKeyId);
+            shortcutRetry.Stop();
             registeredShortcut = Keys.None;
             base.OnHandleDestroyed(e);
         }
@@ -203,6 +227,7 @@ namespace Bean
         {
             if (disposing)
             {
+                shortcutRetry.Dispose();
                 if (tray != null) { tray.Visible = false; tray.Dispose(); }
                 if (trayMenu != null) trayMenu.Dispose();
             }
@@ -240,8 +265,9 @@ namespace Bean
             {
                 Hide(); DwmFlush();
                 Rectangle region;
-                using (var picker = new Picker(prefs, TrySetShortcut))
+                using (var picker = Picker.TryCreate(prefs, TrySetShortcut))
                 {
+                    if (picker == null) return;
                     current = picker;
                     if (picker.ShowDialog() != DialogResult.OK) return;
                     region = picker.Selection;

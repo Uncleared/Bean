@@ -100,6 +100,37 @@ namespace Bean
             }
         }
 
+        static void CheckShortcutRecovery(string folder)
+        {
+            var prefs = new Preferences(Path.Combine(folder, "shortcut-prefs.txt")) {
+                Shortcut = Keys.Control | Keys.Alt | Keys.F10, QuickCapture = false
+            };
+            using (var owner = new Form())
+            using (var home = new Home(prefs, true))
+            {
+                if (!RegisterHotKey(owner.Handle, 98, 0x4003, Keys.F10)) throw new Exception("Could not reserve test shortcut.");
+                var record = home.Controls.OfType<Button>().Single(b => b.Text == "Record");
+                try
+                {
+                    home.BringBack();
+                    if (!record.AccessibleName.Contains("Ctrl+Alt+F10 is in use"))
+                        throw new Exception("Shortcut conflict was not displayed.");
+                    home.Close();
+                }
+                finally { UnregisterHotKey(owner.Handle, 98); }
+                var wait = Stopwatch.StartNew();
+                while (record.AccessibleName.Contains("in use") && wait.Elapsed.TotalSeconds < 5)
+                {
+                    Application.DoEvents();
+                    System.Threading.Thread.Sleep(20);
+                }
+                if (home.Visible || record.AccessibleName.Contains("in use") || RegisterHotKey(owner.Handle, 98, 0x4003, Keys.F10))
+                    throw new Exception("The background listener did not reclaim its shortcut.");
+                home.Quit();
+            }
+            Console.WriteLine("Shortcut conflict indication and automatic recovery passed.");
+        }
+
         static void CheckLauncher(string folder, Rectangle region)
         {
             var prefs = new Preferences(Path.Combine(folder, "launcher-prefs.txt")) { Folder = folder, QuickCapture = false, OpenFolderAfterSave = false, CountdownSeconds = 7, Audio = AudioQuality.High };
@@ -317,6 +348,77 @@ namespace Bean
                     }
                 }
             }
+        }
+
+        static void CheckGifBackground(string folder)
+        {
+            string path = Path.Combine(folder, "clustered.gif");
+            using (var frame = new Bitmap(160, 96, System.Drawing.Imaging.PixelFormat.Format32bppRgb))
+            using (var writer = new GifWriter(path, frame.Size, 128, true, GifOptimization.Balanced))
+            {
+                for (int y = 0; y < frame.Height; y++)
+                    for (int x = 0; x < frame.Width; x++)
+                        frame.SetPixel(x, y, Color.FromArgb(x, 70 + y, 128));
+                writer.Write(frame, 0, 1000000);
+                using (var g = Graphics.FromImage(frame))
+                {
+                    g.FillRectangle(Brushes.Red, 0, 0, 32, 96);
+                    g.FillRectangle(Brushes.Lime, 128, 0, 32, 96);
+                }
+                writer.Write(frame, 1000000, 1000000);
+                writer.Finish();
+            }
+            using (var gif = new Bitmap(path))
+            using (var background = gif.Clone(new Rectangle(32, 0, 96, 96), System.Drawing.Imaging.PixelFormat.Format32bppRgb))
+            {
+                gif.SelectActiveFrame(System.Drawing.Imaging.FrameDimension.Time, 1);
+                if (gif.GetPixel(0, 0).ToArgb() != Color.Red.ToArgb() || gif.GetPixel(159, 95).ToArgb() != Color.Lime.ToArgb())
+                    throw new Exception("Clustered GIF update lost a changed area.");
+                for (int y = 0; y < background.Height; y++)
+                    for (int x = 0; x < background.Width; x++)
+                        if (gif.GetPixel(32 + x, y).ToArgb() != background.GetPixel(x, y).ToArgb())
+                            throw new Exception("Static background flickered between moving regions.");
+            }
+        }
+
+        static void CheckGifHolds(string folder)
+        {
+            string path = Path.Combine(folder, "long-hold.gif");
+            using (var frame = new Bitmap(64, 32, System.Drawing.Imaging.PixelFormat.Format32bppRgb))
+            using (var writer = new GifWriter(path, frame.Size))
+            {
+                writer.Write(frame, 0, 1000000);
+                writer.Write(frame, 1000000, 6553000000L);
+                writer.Write(frame, 6554000000L, 1000000);
+                frame.SetPixel(5, 6, Color.Lime);
+                writer.Write(frame, 6555000000L, 1000000);
+                writer.Write(frame, 6556000000L, 1000000);
+                writer.Finish();
+            }
+            using (var gif = new Bitmap(path))
+            {
+                var delays = gif.GetPropertyItem(0x5100).Value;
+                if (delays.Length != 12 || BitConverter.ToInt32(delays, 0) != 65535 ||
+                    BitConverter.ToInt32(delays, 4) != 15 || BitConverter.ToInt32(delays, 8) != 20)
+                    throw new Exception("Long GIF hold overflow or final delay was lost.");
+                gif.SelectActiveFrame(System.Drawing.Imaging.FrameDimension.Time, 2);
+                if (gif.GetPixel(5, 6).ToArgb() != Color.Lime.ToArgb()) throw new Exception("GIF update failed after long hold.");
+            }
+        }
+
+        static void CheckStopBeforeCapture(string folder, Rectangle region)
+        {
+            foreach (bool gif in new bool[] { false, true })
+            {
+                var recording = new Recording();
+                recording.Pause(true);
+                var task = recording.Start(region, gif, folder, Quality.Small, false, 128, true, GifOptimization.Strong, AudioQuality.Off);
+                string output = recording.FinalPath;
+                recording.Stop();
+                if (!task.Wait(5000) || recording.FinalPath != null || File.Exists(output) || File.Exists(recording.PartialPath))
+                    throw new Exception("Stopping before the first frame left a recording behind.");
+            }
+            Console.WriteLine("Stopping before the first MP4 or GIF frame passed.");
         }
 
         static void CheckMotionCut(string folder)
@@ -636,7 +738,9 @@ namespace Bean
                     if (args.Length > 1 && args[1] == "audio") { CheckAudio(args[0], region); return 0; }
                     if (args.Length > 1 && args[1] == "quick")
                     {
-                        CheckGifColours(args[0]); CheckGifGradient(); CheckGifOptimization(args[0]); CheckOptions(args[0]); CheckCountdown(args[0], region); CheckQuickCapture(args[0], region); CheckBackground(args[0]); return 0;
+                        CheckGifColours(args[0]); CheckGifGradient(); CheckGifOptimization(args[0]); CheckOptions(args[0]);
+                        CheckGifBackground(args[0]); CheckGifHolds(args[0]); CheckStopBeforeCapture(args[0], region); CheckCountdown(args[0], region);
+                        CheckQuickCapture(args[0], region); CheckBackground(args[0]); CheckShortcutRecovery(args[0]); return 0;
                     }
                     foreach (bool gif in new bool[] { false, true })
                     {

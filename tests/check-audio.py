@@ -7,7 +7,8 @@ from pathlib import Path
 import numpy as np
 
 
-RATE = 12000
+# Keep the device sample grid so brief high tones align across the pause splice.
+RATE = 48000
 
 
 def decode(path):
@@ -35,8 +36,9 @@ def check_alignment(recorded, reference, start, cut, gap):
         left = max(0, round((expected - .075) * RATE))
         right = min(len(reference), round((expected + .075) * RATE) + len(excerpt))
         window = reference[left:right]
-        sums = np.concatenate(([0.], np.cumsum(window * window)))
-        powers = sums[len(excerpt):] - sums[:-len(excerpt)]
+        # Subtracting cumulative sums loses tiny energies near silence and
+        # can produce impossible correlation scores above one.
+        powers = np.correlate(window * window, np.ones(len(excerpt)), "valid")
         scores = np.correlate(window, excerpt, "valid") / np.sqrt(np.maximum(1e-20, powers * energy))
         peak = int(np.argmax(scores))
         error = abs((peak + left) / RATE - expected)

@@ -31,7 +31,7 @@ Turn off **Settings → General → Quick capture on open** if you prefer to ope
 | Pause or resume during recording | Ctrl+Shift+Space |
 | Finish and save | Ctrl+Shift+Enter, or Esc in quick capture |
 
-Change the shortcut in **Settings → General → Capture shortcut**, then choose **Save**. **Default** restores Ctrl+Alt+B. If another application owns a new combination, Bean keeps your current binding. At startup the panel shows the available shortcut if Bean has to fall back to Ctrl+Alt+B or Ctrl+Alt+Shift+B. The controls remain available on the picker and recording bar.
+Change the shortcut in **Settings → General → Capture shortcut**, then choose **Save**. **Default** restores Ctrl+Alt+B. If another application owns a new combination, Bean keeps your current binding. If your preferred shortcut is busy at startup, the Record button shows a temporary shortcut when one is available. Bean retries your preferred shortcut every three seconds, including while running in the background. The controls remain available on the picker and recording bar.
 
 ## Encoding quality
 
@@ -57,7 +57,9 @@ GIF colours are chosen from the captured image. **Settings → GIF → Colours**
 | Strong | Gently smooth nearby pixels of similar colour and compress small colour changes. |
 | Smallest | Use stronger local smoothing and colour compression. Thin high-contrast edges are protected during smoothing, but fine texture can soften. |
 
-Bean crops each update to the changed area and combines repeated frames while preserving their display time. The lossy levels can reuse similar colours in the GIF compression dictionary. Everything runs locally as you record.
+Bean crops each GIF update to the changed area and combines repeated frames while preserving their display time. For clustered changes over a static background, it compares a transparent update with a solid rectangle and writes the smaller one. The lossy levels can reuse similar colours in the GIF compression dictionary. Everything runs locally as you record.
+
+Bean uses H.264 High Profile and requests CABAC compression to reduce MP4 size at the selected quality. Encoding busy scenes can use more CPU.
 
 Enable **Settings → MP4 → Record at 60 fps** to use a 60 fps target with any MP4 quality preset. The preset still controls resolution and encoding quality. Actual capture speed depends on the selected area and available CPU. With the option off, Bean uses the frame rates in the table.
 

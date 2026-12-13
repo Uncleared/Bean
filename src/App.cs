@@ -317,13 +317,35 @@ namespace Bean
         bool dragging;
         public Rectangle Selection { get; private set; }
         readonly Func<Keys, bool> setShortcut;
+        public static Picker TryCreate(Preferences prefs, Func<Keys, bool> setShortcut)
+        {
+            while (true)
+            {
+                try { return new Picker(prefs, setShortcut); }
+                catch (ExternalException error)
+                {
+                    if (MessageBox.Show("Bean couldn’t capture the desktop. Check that your display is available and try again.\n\n" +
+                        error.Message, "Bean", MessageBoxButtons.RetryCancel, MessageBoxIcon.Warning) != DialogResult.Retry)
+                        return null;
+                }
+            }
+        }
+
         public Picker(Preferences prefs, Func<Keys, bool> setShortcut = null)
         {
             this.prefs = prefs; this.setShortcut = setShortcut;
             Rectangle all = SystemInformation.VirtualScreen;
             Bounds = all; TopMost = true; DoubleBuffered = true; Cursor = Cursors.Cross;
-            desktop = new Bitmap(all.Width, all.Height);
-            using (Graphics g = Graphics.FromImage(desktop)) g.CopyFromScreen(all.Location, Point.Empty, all.Size);
+            try
+            {
+                desktop = new Bitmap(all.Width, all.Height);
+                using (Graphics g = Graphics.FromImage(desktop)) g.CopyFromScreen(all.Location, Point.Empty, all.Size);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
             Rectangle display = Screen.FromPoint(Cursor.Position).WorkingArea;
             dock = new Panel { BackColor = Ink, Cursor = Cursors.Default, Size = new Size(Px(620), Px(64)) };
             dock.Location = new Point(display.Left - all.Left + (display.Width - dock.Width) / 2, display.Top - all.Top + Px(28));
@@ -361,17 +383,28 @@ namespace Bean
         }
         static Rectangle Area(Point a, Point b)
         { return Rectangle.FromLTRB(Math.Min(a.X,b.X), Math.Min(a.Y,b.Y), Math.Max(a.X,b.X), Math.Max(a.Y,b.Y)); }
+        Rectangle Badge(Rectangle selection)
+        {
+            int x = Math.Max(0, Math.Min(selection.Left, ClientSize.Width - Px(122)));
+            int y = selection.Top >= Px(27) ? selection.Top - Px(27) : selection.Top;
+            return new Rectangle(x, y, Px(122), Px(26));
+        }
         protected override void OnPaint(PaintEventArgs e)
         {
-            e.Graphics.DrawImageUnscaled(desktop, 0, 0);
-            using (var shade = new SolidBrush(Color.FromArgb(104, 11, 20, 16))) e.Graphics.FillRectangle(shade, ClientRectangle);
-            if (!dragging) return;
-            var r = Area(anchor, current);
-            if (r.Width == 0 || r.Height == 0) return;
-            e.Graphics.DrawImage(desktop, r, r, GraphicsUnit.Pixel);
+            var r = dragging ? Area(anchor, current) : Rectangle.Empty;
+            bool showSelection = r.Width > 0 && r.Height > 0;
+            var clip = e.ClipRectangle;
+            e.Graphics.DrawImage(desktop, clip, clip, GraphicsUnit.Pixel);
+            using (var shade = new SolidBrush(Color.FromArgb(104, 11, 20, 16)))
+            using (var outside = new Region(clip))
+            {
+                if (showSelection) outside.Exclude(r);
+                e.Graphics.FillRegion(shade, outside);
+            }
+            if (!showSelection) return;
             using (var pen = new Pen(Leaf, Px(2))) e.Graphics.DrawRectangle(pen, r);
             string text = r.Width + " × " + r.Height;
-            var badge = new Rectangle(r.Left, r.Top >= Px(27) ? r.Top - Px(27) : r.Top, Px(122), Px(26));
+            var badge = Badge(r);
             using (var brush = new SolidBrush(Ink)) e.Graphics.FillRectangle(brush, badge);
             TextRenderer.DrawText(e.Graphics, text, Font, badge, Leaf, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
@@ -379,12 +412,27 @@ namespace Bean
         {
             base.OnMouseDown(e);
             if (e.Button != MouseButtons.Left) return;
-            anchor = current = e.Location; dragging = true; Capture = true; dock.Hide(); Invalidate();
+            anchor = current = e.Location; dragging = true; Capture = true; dock.Hide();
         }
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            if (dragging) { current = new Point(Math.Max(0, Math.Min(ClientSize.Width, e.X)), Math.Max(0, Math.Min(ClientSize.Height, e.Y))); Invalidate(); }
+            if (!dragging) return;
+            var next = new Point(Math.Max(0, Math.Min(ClientSize.Width, e.X)), Math.Max(0, Math.Min(ClientSize.Height, e.Y)));
+            if (next == current) return;
+            var before = Area(anchor, current);
+            current = next;
+            var after = Area(anchor, current);
+            // Keep the shared interior untouched. Include both outlines and the size badge as it moves.
+            int edge = Px(2);
+            var interior = Rectangle.Inflate(Rectangle.Intersect(before, after), -edge, -edge);
+            using (var dirty = new Region(Rectangle.Inflate(Rectangle.Union(before, after), edge, edge)))
+            {
+                if (interior.Width > 0 && interior.Height > 0) dirty.Exclude(interior);
+                dirty.Union(Badge(before));
+                dirty.Union(Badge(after));
+                Invalidate(dirty);
+            }
         }
         protected override void OnMouseUp(MouseEventArgs e)
         {

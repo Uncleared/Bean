@@ -27,26 +27,38 @@ namespace Bean
         [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
         readonly Rectangle region;
         readonly Bitmap raw;
-        readonly Graphics screen, resize;
-        public readonly Bitmap Image;
+        readonly Graphics source;
+        // Keep the last accepted image until a new grab has survived a pause/stop check.
+        readonly Bitmap[] images = new Bitmap[2];
+        readonly Graphics[] targets = new Graphics[2];
+        int active;
+        public Bitmap Image { get { return images[active]; } }
 
         public DesktopFrame(Rectangle region, Size size)
         {
             this.region = region;
-            raw = new Bitmap(region.Width, region.Height, PixelFormat.Format32bppRgb);
-            screen = Graphics.FromImage(raw);
-            if (size == region.Size) Image = raw;
-            else
+            if (size != region.Size)
             {
-                Image = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppRgb);
-                resize = Graphics.FromImage(Image);
-                resize.InterpolationMode = InterpolationMode.Bilinear;
-                resize.PixelOffsetMode = PixelOffsetMode.Half;
-                resize.CompositingMode = CompositingMode.SourceCopy;
+                raw = new Bitmap(region.Width, region.Height, PixelFormat.Format32bppRgb);
+                source = Graphics.FromImage(raw);
+            }
+            for (int i = 0; i < images.Length; i++)
+            {
+                images[i] = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppRgb);
+                targets[i] = Graphics.FromImage(images[i]);
+                if (source == null) continue;
+                targets[i].InterpolationMode = InterpolationMode.Bilinear;
+                targets[i].PixelOffsetMode = PixelOffsetMode.Half;
+                targets[i].CompositingMode = CompositingMode.SourceCopy;
             }
         }
+
+        public void Accept() { active = 1 - active; }
+
         public void Grab()
         {
+            var target = targets[1 - active];
+            var screen = source ?? target;
             screen.CopyFromScreen(region.Location, Point.Empty, region.Size, CopyPixelOperation.SourceCopy);
             var cursor = new CursorInfo(); cursor.length = Marshal.SizeOf(cursor);
             IconInfo icon;
@@ -62,12 +74,13 @@ namespace Bean
                     if (icon.color != IntPtr.Zero) DeleteObject(icon.color);
                 }
             }
-            if (resize != null) resize.DrawImage(raw, new Rectangle(Point.Empty, Image.Size), 0, 0, raw.Width, raw.Height, GraphicsUnit.Pixel);
+            if (raw != null) target.DrawImage(raw, new Rectangle(Point.Empty, Image.Size), 0, 0, raw.Width, raw.Height, GraphicsUnit.Pixel);
         }
         public void Dispose()
         {
-            if (resize != null) { resize.Dispose(); Image.Dispose(); }
-            screen.Dispose(); raw.Dispose();
+            if (source != null) { source.Dispose(); raw.Dispose(); }
+            foreach (var target in targets) target.Dispose();
+            foreach (var image in images) image.Dispose();
         }
     }
 
@@ -78,6 +91,7 @@ namespace Bean
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern bool GetDiskFreeSpaceEx(string folder, out ulong free, IntPtr capacity, IntPtr totalFree);
         bool stopping, paused, ready;
+        int pauseGeneration;
         AudioTrack audioTrack;
         public bool AudioUnavailable { get; private set; }
         public string FinalPath { get; private set; }
@@ -94,6 +108,7 @@ namespace Bean
                 paused = value;
                 if (value)
                 {
+                    pauseGeneration++;
                     clock.Stop();
                     if (audioTrack != null) audioTrack.End(clock.Elapsed.Ticks);
                 }
@@ -135,71 +150,105 @@ namespace Bean
                 var preset = EncodingPreset.For(quality);
                 var size = OutputSize(region.Size, gif, preset);
                 int fps = preset.FrameRate(gif, video60Fps);
-                long interval = TimeSpan.TicksPerSecond / fps;
                 using (var frame = new DesktopFrame(region, size))
                 using (var audio = !gif && audioQuality != AudioQuality.Off ? new AudioTrack() : null)
                 using (var encoder = gif ? (IFrames)new GifWriter(PartialPath, size, gifColors, gifDither, optimization) : new Mp4Writer(PartialPath, size, fps, preset, audioQuality))
                 {
-                    if (audio != null) audio.PollDevice();
-                    frame.Grab();
+                    if (StartClock(frame, audio)) Capture(frame, audio, encoder, fps, folder);
+                    else FinalPath = null;
+                }
+                if (FinalPath == null) File.Delete(PartialPath);
+                else File.Move(PartialPath, FinalPath);
+            });
+        }
+
+        bool StartClock(DesktopFrame frame, AudioTrack audio)
+        {
+            if (audio != null) audio.PollDevice();
+            while (true)
+            {
+                int generation;
+                lock (gate)
+                {
+                    while (paused && !stopping) Monitor.Wait(gate);
+                    if (stopping) return false;
+                    generation = pauseGeneration;
+                }
+                frame.Grab();
+                lock (gate)
+                {
+                    if (stopping) return false;
+                    if (generation != pauseGeneration) continue;
+                    frame.Accept();
+                    audioTrack = audio; ready = true;
+                    if (audio != null) audio.Begin(0);
+                    clock.Start();
+                    return true;
+                }
+            }
+        }
+
+        void Capture(DesktopFrame frame, AudioTrack audio, IFrames encoder, int fps, string folder)
+        {
+            long interval = TimeSpan.TicksPerSecond / fps;
+            long stamp = 0, nextDiskCheck = 0, frameNumber = 1, videoEnd = 0;
+            bool preciseTimer = fps == 60 && timeBeginPeriod(1) == 0;
+            try
+            {
+                while (true)
+                {
+                    long deadline = frameNumber * TimeSpan.TicksPerSecond / fps;
+                    long now;
+                    bool done, pumpOnly;
+                    int generation;
                     lock (gate)
                     {
-                        audioTrack = audio; ready = true;
-                        if (!paused && !stopping)
+                        while (!stopping && (paused || clock.Elapsed.Ticks < deadline))
                         {
-                            if (audio != null) audio.Begin(0);
-                            clock.Start();
+                            int wait = paused ? (audio == null ? Timeout.Infinite : 50) : Math.Max(1, (int)((deadline - clock.Elapsed.Ticks + 9999) / 10000));
+                            Monitor.Wait(gate, wait);
+                            if (paused && audio != null) break;
+                        }
+                        done = stopping; now = clock.Elapsed.Ticks; pumpOnly = paused && !done;
+                        generation = pauseGeneration;
+                    }
+                    if (!done && !pumpOnly)
+                    {
+                        // Never block the UI on a screen copy. Reject even a brief pause
+                        // during the copy and keep the previous frame until the next sample.
+                        frame.Grab();
+                        lock (gate)
+                        {
+                            if (stopping || generation != pauseGeneration) continue;
                         }
                     }
-                    long stamp = 0, nextDiskCheck = 0, frameNumber = 1, videoEnd = 0;
-                    bool preciseTimer = fps == 60 && timeBeginPeriod(1) == 0;
-                    try
+                    if (audio != null) audio.Pump((Mp4Writer)encoder);
+                    if (pumpOnly) continue;
+                    long duration = Math.Max(1, done && stamp == 0 ? Math.Max(now, interval) : now - stamp);
+                    encoder.Write(frame.Image, stamp, duration);
+                    videoEnd = stamp + duration;
+                    if (done) break;
+                    frame.Accept();
+                    if (now >= nextDiskCheck)
                     {
-                        while (true)
-                        {
-                            long deadline = frameNumber * TimeSpan.TicksPerSecond / fps;
-                            long now;
-                            bool done, pumpOnly;
-                            lock (gate)
-                            {
-                                while (!stopping && (paused || clock.Elapsed.Ticks < deadline))
-                                {
-                                    int wait = paused ? (audio == null ? Timeout.Infinite : 50) : Math.Max(1, (int)((deadline - clock.Elapsed.Ticks + 9999) / 10000));
-                                    Monitor.Wait(gate, wait);
-                                    if (paused && audio != null) break;
-                                }
-                                done = stopping; now = clock.Elapsed.Ticks; pumpOnly = paused && !done;
-                            }
-                            if (audio != null) audio.Pump((Mp4Writer)encoder);
-                            if (pumpOnly) continue;
-                            long duration = Math.Max(1, done && stamp == 0 ? Math.Max(now, interval) : now - stamp);
-                            encoder.Write(frame.Image, stamp, duration);
-                            videoEnd = stamp + duration;
-                            if (done) break;
-                            if (now >= nextDiskCheck)
-                            {
-                                nextDiskCheck = now + TimeSpan.TicksPerSecond * 5;
-                                ulong free;
-                                if (GetDiskFreeSpaceEx(folder, out free, IntPtr.Zero, IntPtr.Zero) && free < 32UL * 1024 * 1024)
-                                { LowSpace = true; Stop(); break; }
-                            }
-                            frameNumber = Math.Max(frameNumber + 1, now * fps / TimeSpan.TicksPerSecond + 1);
-                            stamp = now;
-                            frame.Grab();
-                        }
+                        nextDiskCheck = now + TimeSpan.TicksPerSecond * 5;
+                        ulong free;
+                        if (GetDiskFreeSpaceEx(folder, out free, IntPtr.Zero, IntPtr.Zero) && free < 32UL * 1024 * 1024)
+                        { LowSpace = true; Stop(); }
                     }
-                    finally { if (preciseTimer) timeEndPeriod(1); }
-                    if (audio != null)
-                    {
-                        // Give the last render-engine period time to reach loopback.
-                        Thread.Sleep(30);
-                        audio.Pump((Mp4Writer)encoder, videoEnd);
-                        AudioUnavailable = audio.HadDeviceError;
-                    }
-                    encoder.Finish();
+                    frameNumber = Math.Max(frameNumber + 1, now * fps / TimeSpan.TicksPerSecond + 1);
+                    stamp = now;
                 }
-                File.Move(PartialPath, FinalPath);
-            });
+            }
+            finally { if (preciseTimer) timeEndPeriod(1); }
+            if (audio != null)
+            {
+                // Give the last render-engine period time to reach loopback.
+                Thread.Sleep(30);
+                audio.Pump((Mp4Writer)encoder, videoEnd);
+                AudioUnavailable = audio.HadDeviceError;
+            }
+            encoder.Finish();
         }
     }
 }

@@ -19,6 +19,8 @@ namespace Bean
         readonly AdaptivePalette palette = new AdaptivePalette();
         long priorDelayOffset = -1;
         int priorDelay;
+        bool delayDirty;
+        int[] savedPixels;
 
         public GifWriter(string path, Size size, int colorLimit = 256, bool dither = true, GifOptimization optimization = GifOptimization.FullDetail)
         {
@@ -114,23 +116,13 @@ namespace Bean
             if (count == 0)
             {
                 int extra = (int)Math.Min(65535 - priorDelay, delay);
-                long end = file.BaseStream.Position;
-                file.BaseStream.Position = priorDelayOffset;
-                file.Write((ushort)(priorDelay += extra)); file.BaseStream.Position = end;
+                priorDelay += extra;
+                delayDirty = true;
                 delay -= extra;
             }
             else
             {
-                int area = rect.Width * rect.Height;
-                // In busy scenes a speckled transparency mask costs bits and consumes
-                // a palette entry. A dense opaque rectangle can keep all 256 colours.
-                if (paletteTolerance > 0 && count < area && count * (smoothed == null ? 4 : 2) >= area)
-                {
-                    FillOpaquePatch(frame, rect);
-                    count = area;
-                }
-                var patch = GifPatch.Create(pixels, changed, size.Width, rect, count, colorLimit, dither, palette);
-                WritePatch(rect, patch, (int)Math.Min(delay, 65535));
+                WritePatch(rect, ChoosePatch(frame, rect, count), (int)Math.Min(delay, 65535));
                 delay -= priorDelay;
             }
             while (delay > 0)
@@ -141,24 +133,110 @@ namespace Bean
                 delay -= priorDelay;
             }
         }
+        // A static screen can repeat for thousands of samples. Patch the delay
+        // once per hold, just before writing the next frame or the trailer.
+        void FlushDelay()
+        {
+            if (!delayDirty) return;
+            long end = file.BaseStream.Position;
+            file.BaseStream.Position = priorDelayOffset;
+            file.Write((ushort)priorDelay);
+            file.BaseStream.Position = end;
+            delayDirty = false;
+        }
+
         void WriteControl(int delay, int transparentIndex)
         {
+            FlushDelay();
             file.Write(new byte[] { 0x21, 0xf9, 4, (byte)(transparentIndex < 0 ? 4 : 5) });
             priorDelayOffset = file.BaseStream.Position; priorDelay = delay;
             file.Write((ushort)delay); file.Write((byte)Math.Max(0, transparentIndex)); file.Write((byte)0);
         }
 
-        void WritePatch(Rectangle rect, GifPatch patch, int delay)
+        struct EncodedPatch
         {
+            public GifPatch Patch;
+            public byte[] Data;
+            public int TableBits;
+            public int MinimumWidth { get { return Math.Max(2, TableBits + 1); } }
+            // The descriptor and terminator are the same size for both candidates.
+            public int ByteCount { get { return 3 * (2 << TableBits) + Data.Length + (Data.Length + 254) / 255; } }
+        }
+
+        bool HasLongRuns(Rectangle rect, int count)
+        {
+            // A transparency mask compresses best when the changes are clustered.
+            // Quit as soon as the average horizontal run cannot reach six pixels.
+            int remainingRuns = count / 6;
+            for (int y = rect.Top; y < rect.Bottom; y++)
+            {
+                bool previous = false;
+                int end = y * size.Width + rect.Right;
+                for (int pos = end - rect.Width; pos < end; pos++)
+                {
+                    if (changed[pos] && !previous && --remainingRuns < 0) return false;
+                    previous = changed[pos];
+                }
+            }
+            return true;
+        }
+
+        void CopyRectangle(int[] source, int[] destination, Rectangle rect)
+        {
+            for (int y = rect.Top; y < rect.Bottom; y++)
+            {
+                int offset = y * size.Width + rect.Left;
+                Array.Copy(source, offset, destination, offset, rect.Width);
+            }
+        }
+
+        EncodedPatch ChoosePatch(Bitmap frame, Rectangle rect, int count)
+        {
+            int area = rect.Width * rect.Height;
+            if (paletteTolerance == 0 || count == area || count * (smoothed == null ? 4 : 2) < area)
+                return EncodePatch(rect, count);
+
+            // Busy scenes usually benefit from all 256 colours and no mask.
+            // Also try transparency when it could preserve a large static background.
+            bool compare = count * 4 < area * 3 && HasLongRuns(rect, count);
+            EncodedPatch masked = default(EncodedPatch);
+            if (compare)
+            {
+                masked = EncodePatch(rect, count);
+                if (savedPixels == null) savedPixels = new int[pixels.Length];
+                CopyRectangle(pixels, savedPixels, rect);
+            }
+            FillOpaquePatch(frame, rect);
+            EncodedPatch opaque = EncodePatch(rect, area);
+            if (!compare || opaque.ByteCount <= masked.ByteCount) return opaque;
+
+            // Keep the accepted source values for pixels the decoder will retain.
+            // ReadChanges rebuilds the change mask on the next frame.
+            CopyRectangle(savedPixels, pixels, rect);
+            return masked;
+        }
+
+        EncodedPatch EncodePatch(Rectangle rect, int count)
+        {
+            var patch = GifPatch.Create(pixels, changed, size.Width, rect, count, colorLimit, dither, palette);
             int tableBits = 0;
             while ((2 << tableBits) < patch.Colors.Count) tableBits++;
-            int minimumWidth = Math.Max(2, tableBits + 1);
-            byte[] data = lzw.Compress(patch, minimumWidth, 0);
+            var encoded = new EncodedPatch { Patch = patch, TableBits = tableBits };
+            byte[] data = lzw.Compress(patch, encoded.MinimumWidth, 0);
             if (paletteTolerance > 0 && patch.Colors.Count > 1 && patch.Indices.Length >= 16)
             {
-                byte[] candidate = lzw.Compress(patch, minimumWidth, paletteTolerance);
+                byte[] candidate = lzw.Compress(patch, encoded.MinimumWidth, paletteTolerance);
                 if (candidate.Length < data.Length) data = candidate;
             }
+            encoded.Data = lzw.LiteralsIfSmaller(patch.Indices, encoded.MinimumWidth, data);
+            return encoded;
+        }
+
+        void WritePatch(Rectangle rect, EncodedPatch encoded, int delay)
+        {
+            GifPatch patch = encoded.Patch;
+            int tableBits = encoded.TableBits;
+            byte[] data = encoded.Data;
             WriteControl(delay, patch.TransparentIndex);
             file.Write((byte)0x2c);
             file.Write((ushort)rect.X); file.Write((ushort)rect.Y);
@@ -169,7 +247,7 @@ namespace Bean
                 int rgb = i < patch.Colors.Count ? patch.Colors[i] : 0;
                 file.Write((byte)(rgb >> 16)); file.Write((byte)(rgb >> 8)); file.Write((byte)rgb);
             }
-            file.Write((byte)minimumWidth);
+            file.Write((byte)encoded.MinimumWidth);
             for (int offset = 0; offset < data.Length; offset += 255)
             {
                 int length = Math.Min(255, data.Length - offset);
@@ -177,7 +255,7 @@ namespace Bean
             }
             file.Write((byte)0);
         }
-        public void Finish() { file.Write((byte)0x3b); file.Flush(); }
+        public void Finish() { FlushDelay(); file.Write((byte)0x3b); file.Flush(); }
         public void Dispose() { file.Dispose(); }
     }
 }

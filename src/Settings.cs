@@ -205,7 +205,8 @@ namespace Bean
         void SaveChoices()
         {
             Keys chord = (Keys)modifiers.SelectedItem | (Keys)captureKey.SelectedItem;
-            if (chord != prefs.Shortcut && setShortcut != null && !setShortcut(chord))
+            // Retry even an unchanged preference if it was busy at startup.
+            if (setShortcut != null && !setShortcut(chord) && chord != prefs.Shortcut)
             {
                 MessageBox.Show(this, CaptureShortcut.Label(chord) + " is unavailable. Choose another capture shortcut.",
                     "Bean shortcut", MessageBoxButtons.OK, MessageBoxIcon.Information);

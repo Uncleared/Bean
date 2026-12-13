@@ -21,6 +21,7 @@ namespace Bean
 
         delegate int Simple(IntPtr self);
         delegate int SetGuid(IntPtr self, ref Guid key, ref Guid value);
+        delegate int DeleteItem(IntPtr self, ref Guid key);
         delegate int SetInt(IntPtr self, ref Guid key, int value);
         delegate int SetLong(IntPtr self, ref Guid key, long value);
         delegate int AddStream(IntPtr self, IntPtr type, out int index);
@@ -102,11 +103,20 @@ namespace Bean
                 Integer(input, "644b4e48-1e02-4516-b0eb-c01ca9d49ac6", size.Width * 4);
                 // Set encoder parameters before negotiation. Quality VBR lets an
                 // expensive frame use more bits without raising the cost of static scenes.
-                Check(MFCreateAttributes(out parameters, 3));
+                Check(MFCreateAttributes(out parameters, 4));
                 Integer(parameters, "1c0608e9-370c-4710-8a58-cb6181c42423", 3); // Quality-based VBR
                 Integer(parameters, "fcbf57a3-7ea5-4b0c-9644-69b40c39c391", preset.VideoEncoderQuality);
                 Integer(parameters, "98332df8-03cd-476b-89fa-3f9e442dec9f", 70); // Motion-search complexity
-                Check(Method<SetInput>(writer, 4)(writer, stream, input, parameters));
+                // CABAC compresses H.264 symbols without changing the quantizer.
+                // Some Windows encoders reject this optional parameter.
+                Guid cabac = new Guid("ee6cad62-d305-4248-a50e-e1b255f7caf8");
+                Check(Method<SetInt>(parameters, 21)(parameters, ref cabac, 1));
+                var setInput = Method<SetInput>(writer, 4);
+                if (setInput(writer, stream, input, parameters) < 0)
+                {
+                    Check(Method<DeleteItem>(parameters, 19)(parameters, ref cabac));
+                    Check(setInput(writer, stream, input, parameters));
+                }
                 if (audio != AudioQuality.Off)
                 {
                     Release(ref input); Release(ref output);

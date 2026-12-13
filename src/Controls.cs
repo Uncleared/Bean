@@ -172,6 +172,7 @@ namespace Bean
             try
             {
                 await recording.Start(region, prefs.Gif, prefs.Folder, prefs.Gif ? prefs.GifQuality : prefs.VideoQuality, prefs.Video60Fps, prefs.GifColors, prefs.GifDither, prefs.Optimization, prefs.Audio);
+                if (recording.FinalPath == null) return;
                 if (drop) File.Delete(recording.FinalPath);
                 else Saved = recording.FinalPath;
             }

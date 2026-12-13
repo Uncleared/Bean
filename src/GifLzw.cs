@@ -54,6 +54,29 @@ namespace Bean
             if (bits > 0) bytes.WriteByte((byte)pending);
             return bytes.ToArray();
         }
+        // Random indices can grow the dictionary faster than they reuse it.
+        // Clear just before the first width increase to bound the exact bit cost.
+        public byte[] LiteralsIfSmaller(byte[] indices, int minimumWidth, byte[] compressed)
+        {
+            int clearCode = 1 << minimumWidth;
+            int run = clearCode - 2;
+            int codes = indices.Length + (indices.Length + run - 1) / run + 1;
+            int literalBytes = (codes * (minimumWidth + 1) + 7) / 8;
+            if (literalBytes >= compressed.Length) return compressed;
+
+            bytes.SetLength(0); pending = bits = 0;
+            width = minimumWidth + 1;
+            for (int start = 0; start < indices.Length; start += run)
+            {
+                Put(clearCode);
+                int end = Math.Min(start + run, indices.Length);
+                for (int i = start; i < end; i++) Put(indices[i]);
+            }
+            Put(clearCode + 1);
+            if (bits > 0) bytes.WriteByte((byte)pending);
+            return bytes.ToArray();
+        }
+
         int SimilarChild(int prefix, int symbol, GifPatch patch, int tolerance)
         {
             int rgb = patch.Colors[symbol], best = 0, distance = 10 * tolerance * tolerance + 1;
