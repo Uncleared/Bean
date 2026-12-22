@@ -25,7 +25,7 @@ namespace Bean
         readonly Button play;
         readonly FormatSwitch format;
         readonly CountdownSwitch countdown;
-        readonly CheckBox audio;
+        readonly AudioSwitch audio;
         Form current;
         RecordBar bar;
         string lastFile;
@@ -69,24 +69,15 @@ namespace Bean
             Controls.Add(countdown); countdown.TabIndex = 2;
 
             Caption(this, "System audio", Box(18, 173, 176, 34), 13, true).ForeColor = Muted;
-            audio = new CheckBox { Bounds = Box(214, 173, 156, 34), Padding = new Padding(Px(11), 0, 0, 0),
-                BackColor = Soft, ForeColor = Paper, AccessibleName = "Record system audio", Cursor = Cursors.Hand, TabIndex = 3 };
+            audio = new AudioSwitch(prefs, format, Box(214, 173, 156, 34)) { TabIndex = 3 };
             Controls.Add(audio);
-            audio.Click += delegate
-            {
-                prefs.Audio = audio.Checked ? prefs.LastAudioQuality : AudioQuality.Off;
-                prefs.Save();
-                RefreshAudio();
-            };
-            format.SelectionChanged += delegate { RefreshAudio(); };
-            RefreshAudio();
 
             var folder = ActionButton(this, "Open folder", Box(18, 229, 176, 36), OpenFolder, "Open recordings folder");
             var settingsButton = ActionButton(this, "Settings", Box(214, 229, 156, 36), delegate
             {
                 using (var settings = new Settings(prefs, TrySetShortcut)) settings.ShowDialog(this);
                 countdown.RefreshSelection();
-                RefreshAudio();
+                audio.RefreshSelection();
             }, "Quality and startup settings");
             foreach (Button button in new Button[] { folder, settingsButton })
             {
@@ -123,13 +114,6 @@ namespace Bean
             using (var brush = new SolidBrush(Ink)) e.Graphics.FillEllipse(brush, Box(16, 18, 10, 10));
             TextRenderer.DrawText(e.Graphics, captureShortcut, Font, Box(141, 0, 197, 46), Ink,
                 TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
-        }
-
-        void RefreshAudio()
-        {
-            audio.Enabled = !prefs.Gif;
-            audio.Checked = !prefs.Gif && prefs.Audio != AudioQuality.Off;
-            audio.Text = prefs.Gif ? "GIF is silent" : audio.Checked ? "Sound on" : "Muted";
         }
 
         void OpenFolder()
@@ -289,7 +273,7 @@ namespace Bean
                 current = null; bar = null; selecting = false;
                 format.RefreshSelection();
                 countdown.RefreshSelection();
-                RefreshAudio();
+                audio.RefreshSelection();
                 tray.Visible = true;
                 if (!background) ShowPanel();
             }

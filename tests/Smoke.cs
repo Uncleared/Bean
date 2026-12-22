@@ -48,7 +48,8 @@ namespace Bean
         // including while the picker and ready bar have their own modal message loops.
         static void CheckBackground(string folder)
         {
-            var prefs = new Preferences(Path.Combine(folder, "background-prefs.txt")) { Folder = folder, QuickCapture = true };
+            string path = Path.Combine(folder, "background-prefs.txt");
+            var prefs = new Preferences(path) { Folder = folder, QuickCapture = true, Audio = AudioQuality.High };
             using (var home = new Home(prefs, true))
             using (var driver = new Timer { Interval = 80 })
             {
@@ -69,12 +70,22 @@ namespace Bean
                     }
                     else if ((step == 1 || step == 4) && picker != null)
                     {
+                        var sound = CheckAudioSwitch(picker, false, step == 1);
+                        SendMessage(sound.Handle, 0xF5, IntPtr.Zero, IntPtr.Zero);
+                        FormatOption(picker, "GIF").PerformClick();
+                        CheckAudioSwitch(picker, true, false);
+                        FormatOption(picker, "MP4").PerformClick();
+                        CheckAudioSwitch(picker, false, step == 4);
+                        var saved = new Preferences(path);
+                        if (saved.Audio != (step == 1 ? AudioQuality.Off : AudioQuality.High) || saved.LastAudioQuality != AudioQuality.High)
+                            throw new Exception("Shortcut picker lost the saved MP4 audio quality.");
                         step++; SendMessage(picker.Handle, 0x312, (IntPtr)27, IntPtr.Zero);
                     }
                     else if (step == 2 && picker == null)
                     {
                         if (home.Visible) throw new Exception("Hidden capture exposed the panel after Escape.");
                         home.BringBack();
+                        CheckAudioSwitch(home, false, false);
                         var chord = Keys.Control | Keys.Alt | Keys.F8;
                         if (!home.TrySetShortcut(chord)) throw new Exception("Could not change capture shortcut.");
                         if (!RegisterHotKey(handle, 96, 0x4003, Keys.F9)) throw new Exception("Conflict fixture unavailable.");
@@ -203,16 +214,27 @@ namespace Bean
                     else if (step == 2 && bar != null && bar.Visible)
                     {
                         if (EscapeAvailable(home.Handle)) throw new Exception("Prepared area did not own Escape.");
+                        FormatOption(bar, "GIF").PerformClick();
+                        CheckAudioSwitch(bar, true, false);
+                        FormatOption(bar, "MP4").PerformClick();
+                        var sound = CheckAudioSwitch(bar, false, false);
+                        SendMessage(sound.Handle, 0xF5, IntPtr.Zero, IntPtr.Zero);
+                        if (new Preferences(Path.Combine(folder, "launcher-prefs.txt")).Audio != AudioQuality.High)
+                            throw new Exception("Ready bar did not restore the saved MP4 audio quality.");
                         step++; SendMessage(bar.Handle, 0x312, (IntPtr)27, IntPtr.Zero);
                     }
                     else if (step == 3 && home.Visible && bar == null)
                     {
                         if (!home.TopMost || !EscapeAvailable(home.Handle) || Application.OpenForms.OfType<Outline>().Any(f => f.Visible) ||
                             Directory.GetFiles(folder, "Bean *").Length != count) throw new Exception("Escape failed to clear the prepared area.");
+                        CheckAudioSwitch(home, false, true);
                         step++; SendMessage(home.Handle, 0x312, (IntPtr)23, IntPtr.Zero);
                     }
                     else if (step == 5 && bar != null && bar.Visible)
                     {
+                        var sound = CheckAudioSwitch(bar, false, true);
+                        SendMessage(sound.Handle, 0xF5, IntPtr.Zero, IntPtr.Zero);
+                        if (prefs.Audio != AudioQuality.Off) throw new Exception("Ready bar did not mute the next recording.");
                         step++; SendMessage(home.Handle, 0x312, (IntPtr)23, IntPtr.Zero);
                         if (bar.Text != "Bean recording") throw new Exception("Countdown was not skipped.");
                     }
@@ -541,12 +563,22 @@ namespace Bean
                 }
             }
         }
-        static RadioButton FormatOption(Control parent, string name)
+        static CheckBox CheckAudioSwitch(Control parent, bool gif, bool on)
         {
-            if (parent is RadioButton && parent.AccessibleName == name) return (RadioButton)parent;
+            var sound = FindByName<CheckBox>(parent, "Record system audio");
+            if (sound == null || !sound.Visible || sound.Enabled == gif || sound.Checked != on ||
+                sound.Text != (gif ? "GIF is silent" : on ? "Sound on" : "Muted"))
+                throw new Exception("Unexpected audio control state on " + parent.Text);
+            return sound;
+        }
+        static RadioButton FormatOption(Control parent, string name)
+        { return FindByName<RadioButton>(parent, name); }
+        static T FindByName<T>(Control parent, string name) where T : Control
+        {
+            if (parent is T && parent.AccessibleName == name) return (T)parent;
             foreach (Control child in parent.Controls)
             {
-                var found = FormatOption(child, name);
+                var found = FindByName<T>(child, name);
                 if (found != null) return found;
             }
             return null;
@@ -773,12 +805,15 @@ namespace Bean
                                 {
                                     if (bar.Duration != TimeSpan.Zero || Directory.GetFiles(args[0], "Bean *").Length != countBefore)
                                         throw new Exception("Recording started before confirmation.");
+                                    // Starting capture can pump window messages before the click returns.
+                                    drive.Stop();
                                     FormatOption(bar, gif ? "GIF" : "MP4").PerformClick();
                                     Click(bar, "Start"); wall.Restart(); step++;
+                                    drive.Start();
                                 }
-                                else if (step == 0 && wall.ElapsedMilliseconds > 950) { Click(bar, "Pause"); step++; }
-                                else if (step == 1 && wall.ElapsedMilliseconds > 2050) { Click(bar, "Resume"); step++; }
-                                else if (step == 2 && wall.ElapsedMilliseconds > 3200 + extraMs) { Click(bar, "✓  Finish"); step++; }
+                                else if (step == 0 && wall.ElapsedMilliseconds > 950) { step++; Click(bar, "Pause"); }
+                                else if (step == 1 && wall.ElapsedMilliseconds > 2050) { step++; Click(bar, "Resume"); }
+                                else if (step == 2 && wall.ElapsedMilliseconds > 3200 + extraMs) { step++; Click(bar, "✓  Finish"); }
                             };
                             drive.Start(); bar.ShowDialog(); drive.Stop();
                             if (bar.Saved == null || !File.Exists(bar.Saved) || step != 3) throw new Exception("Save failed.");

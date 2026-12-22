@@ -58,7 +58,7 @@ namespace Bean
         readonly Preferences prefs;
         readonly Label status, timerText;
         readonly Button pause, finish, discard;
-        readonly Panel readyFormat;
+        readonly Panel readyOptions, recordingStatus;
         readonly Timer timer = new Timer { Interval = 150 };
         readonly Stopwatch countdownClock = new Stopwatch();
         readonly SoundPlayer tickSound = new SoundPlayer(typeof(RecordBar).Assembly.GetManifestResourceStream("Bean.Tick.wav"));
@@ -74,16 +74,18 @@ namespace Bean
         public RecordBar(Rectangle region, Preferences prefs)
         {
             this.region = region; this.prefs = prefs;
-            Text = "Bean • Area ready"; TopMost = true; ClientSize = new Size(Px(384), Px(58));
+            Text = "Bean • Area ready"; TopMost = true; ClientSize = new Size(Px(prefs.QuickCapture ? 384 : 470), Px(58));
             var work = Screen.FromRectangle(region).WorkingArea;
             int x = Math.Max(work.Left, Math.Min(work.Right - Width, region.Left));
             int below = region.Bottom + Px(6), above = region.Top - Height - Px(6);
             int y = below + Height <= work.Bottom ? below : above >= work.Top ? above : work.Top + Px(10);
             Location = new Point(x, y);
-            Logo(this, Box(10, 12, 33, 33));
-            status = Caption(this, "AREA READY", Box(54, 4, 111, 24), 12, true);
+            recordingStatus = new Panel { Bounds = Box(0, 0, 161, 58), Visible = prefs.QuickCapture };
+            Controls.Add(recordingStatus);
+            Logo(recordingStatus, Box(10, 12, 33, 33));
+            status = Caption(recordingStatus, "AREA READY", Box(54, 4, 107, 24), 12, true);
             status.ForeColor = Leaf;
-            timerText = Caption(this, "00:00", Box(53, 23, 114, 30), 19, true);
+            timerText = Caption(recordingStatus, "00:00", Box(53, 23, 108, 30), 19, true);
             pause = ActionButton(this, "Start", Box(161, 11, 74, 36), delegate
             {
                 if (started) Toggle(); else StartWhenReady();
@@ -94,10 +96,18 @@ namespace Bean
                 if (started) End(false); else Close();
             }, "Cancel selected area");
             discard = ActionButton(this, "×", Box(337, 11, 35, 36), AskDiscard, "Discard this recording");
-            readyFormat = new Panel { Bounds = Box(0, 0, 155, 58), BackColor = Ink };
-            Caption(readyFormat, "Format", Box(10, 0, 135, 20), 12, true);
-            readyFormat.Controls.Add(new FormatSwitch(prefs, Box(10, 21, 141, 30)));
-            Controls.Add(readyFormat); readyFormat.BringToFront();
+            if (!prefs.QuickCapture)
+            {
+                readyOptions = new Panel { Bounds = Box(0, 0, 288, 58), BackColor = Ink };
+                Caption(readyOptions, "Format", Box(10, 0, 141, 20), 12, true).ForeColor = Muted;
+                var format = new FormatSwitch(prefs, Box(10, 21, 141, 30));
+                readyOptions.Controls.Add(format);
+                Caption(readyOptions, "System audio", Box(161, 0, 121, 20), 12, true).ForeColor = Muted;
+                readyOptions.Controls.Add(new AudioSwitch(prefs, format, Box(161, 21, 121, 30)));
+                Controls.Add(readyOptions);
+                pause.Left = Px(292);
+                finish.Left = Px(372);
+            }
             discard.Visible = false;
             border = new Outline(region, Px(72));
             menu = new ContextMenuStrip();
@@ -126,7 +136,14 @@ namespace Bean
         internal void StartWhenReady()
         {
             if (started || countdownClock.IsRunning || !Visible || IsDisposed) return;
-            readyFormat.Hide();
+            if (readyOptions != null)
+            {
+                readyOptions.Hide();
+                recordingStatus.Show();
+                pause.Left = Px(161);
+                finish.Left = Px(239);
+                ClientSize = new Size(Px(384), Px(58));
+            }
             if (prefs.CountdownSeconds == 0) { StartRecording(); return; }
             Text = "Bean • Countdown";
             status.Text = "STARTING IN";

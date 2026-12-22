@@ -194,6 +194,42 @@ namespace Bean
         { if (disposing) tips.Dispose(); base.Dispose(disposing); }
     }
 
+    sealed class AudioSwitch : CheckBox
+    {
+        readonly Preferences prefs;
+        public AudioSwitch(Preferences prefs, FormatSwitch format, Rectangle bounds)
+        {
+            this.prefs = prefs;
+            Bounds = bounds;
+            Padding = new Padding(bounds.Height / 3, 0, 0, 0);
+            BackColor = BeanForm.Soft;
+            ForeColor = BeanForm.Paper;
+            AccessibleName = "Record system audio";
+            Cursor = Cursors.Hand;
+            Click += delegate
+            {
+                prefs.Audio = Checked ? prefs.LastAudioQuality : AudioQuality.Off;
+                prefs.Save();
+                RefreshSelection();
+            };
+            format.SelectionChanged += delegate { RefreshSelection(); };
+            RefreshSelection();
+        }
+        public void RefreshSelection()
+        {
+            Enabled = !prefs.Gif;
+            Checked = !prefs.Gif && prefs.Audio != AudioQuality.Off;
+            Text = prefs.Gif ? "GIF is silent" : Checked ? "Sound on" : "Muted";
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (!prefs.Gif) { base.OnPaint(e); return; }
+            // The system disabled checkbox text is dark on Bean's dark background.
+            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, BeanForm.Muted,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+        }
+    }
+
     sealed class CountdownSwitch : CheckBox
     {
         readonly Preferences prefs;
@@ -313,6 +349,7 @@ namespace Bean
         readonly Label instruction;
         readonly FormatSwitch format;
         readonly CountdownSwitch countdown;
+        readonly AudioSwitch audio;
         Point anchor, current;
         bool dragging;
         public Rectangle Selection { get; private set; }
@@ -347,21 +384,31 @@ namespace Bean
                 throw;
             }
             Rectangle display = Screen.FromPoint(Cursor.Position).WorkingArea;
-            dock = new Panel { BackColor = Ink, Cursor = Cursors.Default, Size = new Size(Px(620), Px(64)) };
+            bool compact = display.Width < Px(838);
+            dock = new Panel { BackColor = Ink, Cursor = Cursors.Default,
+                Size = compact ? new Size(Px(448), Px(138)) : new Size(Px(814), Px(76)) };
             dock.Location = new Point(display.Left - all.Left + (display.Width - dock.Width) / 2, display.Top - all.Top + Px(28));
             Controls.Add(dock);
-            Logo(dock, Box(12, 13, 38, 38));
-            Caption(dock, App.DisplayName, Box(58, 6, 150, 29), 22, true);
-            instruction = Caption(dock, "", Box(59, 34, 168, 22), 13, false);
+            Logo(dock, Box(12, 19, 38, 38));
+            Caption(dock, App.DisplayName, Box(58, 10, 174, 29), 22, true);
+            instruction = Caption(dock, "", Box(59, 39, 177, 22), 13, false);
             instruction.ForeColor = Muted; UpdateInstruction();
-            Caption(dock, "Format", Box(228, 0, 128, 23), 12, true);
-            format = new FormatSwitch(prefs, Box(228, 24, 131, 32));
+
+            int left = compact ? 12 : 240, top = compact ? 69 : 7;
+            Caption(dock, "Format", Box(left, top, 144, 22), 13, true).ForeColor = Muted;
+            format = new FormatSwitch(prefs, Box(left, top + 24, 144, 34));
             dock.Controls.Add(format);
-            ActionButton(dock, "Folder…", Box(368, 3, 89, 29), PickFolder, "Choose where to save recordings");
-            ActionButton(dock, "Settings", Box(465, 3, 89, 29), ShowSettings, "Quality and startup settings");
-            countdown = new CountdownSwitch(prefs, Box(368, 33, 186, 28));
+            Caption(dock, "System audio", Box(left + 156, top, 128, 22), 13, true).ForeColor = Muted;
+            audio = new AudioSwitch(prefs, format, Box(left + 156, top + 24, 128, 34));
+            dock.Controls.Add(audio);
+            Caption(dock, "Countdown", Box(left + 296, top, 128, 22), 13, true).ForeColor = Muted;
+            countdown = new CountdownSwitch(prefs, Box(left + 296, top + 24, 128, 34), true);
             dock.Controls.Add(countdown);
-            ActionButton(dock, "×", Box(566, 14, 40, 36), Close, "Cancel selection (Esc)");
+
+            int actions = compact ? 310 : 676;
+            ActionButton(dock, "Folder…", Box(actions, 7, 86, 29), PickFolder, "Choose where to save recordings");
+            ActionButton(dock, "Settings", Box(actions, 40, 86, 29), ShowSettings, "Quality and startup settings");
+            ActionButton(dock, "×", Box(actions + 94, 21, 34, 34), Close, "Cancel selection (Esc)");
         }
         void UpdateInstruction()
         { instruction.Text = prefs.QuickCapture ? "Drag to record · Esc cancels" : "Drag to select an area"; }
@@ -369,7 +416,7 @@ namespace Bean
         {
             ReleaseEscape();
             try { using (var settings = new Settings(prefs, setShortcut)) settings.ShowDialog(this); }
-            finally { UpdateInstruction(); countdown.RefreshSelection(); WatchEscape(); }
+            finally { UpdateInstruction(); audio.RefreshSelection(); countdown.RefreshSelection(); WatchEscape(); }
         }
         void PickFolder()
         {
