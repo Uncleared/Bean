@@ -76,6 +76,7 @@ namespace Bean
         public bool Video60Fps;
         public int GifColors = 256;
         public bool GifDither = true;
+        public string AudioDeviceId = "", AudioDeviceName = "";
         AudioQuality audio = AudioQuality.Compact;
         public AudioQuality LastAudioQuality { get; private set; }
         public AudioQuality Audio
@@ -116,6 +117,11 @@ namespace Bean
                 CountdownDelay = seconds;
             if (Audio == AudioQuality.Off && lines.Length > 15 && Enum.TryParse(lines[15], true, out audio) &&
                 audio != AudioQuality.Off && Enum.IsDefined(typeof(AudioQuality), audio)) LastAudioQuality = audio;
+            if (lines.Length > 16 && lines[16].Length > 0)
+            {
+                AudioDeviceId = lines[16];
+                AudioDeviceName = lines.Length > 17 ? lines[17] : "Saved playback device";
+            }
         }
         static Quality ParseQuality(string value)
         {
@@ -130,7 +136,7 @@ namespace Bean
                 string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try
                 {
-                    File.WriteAllLines(temp, new string[] { Gif ? "gif" : "mp4", Folder, VideoQuality.ToString(), GifQuality.ToString(), QuickCapture ? "quick" : "panel", Video60Fps ? "60" : "preset", GifColors.ToString(), GifDither ? "dither" : "plain", Optimization.ToString(), Audio.ToString(), ((int)Shortcut).ToString(), OpenFolderAfterSave ? "open" : "stay", CountdownSeconds.ToString(), CountdownSound ? "tick" : "mute", CountdownDelay.ToString(), LastAudioQuality.ToString() });
+                    File.WriteAllLines(temp, new string[] { Gif ? "gif" : "mp4", Folder, VideoQuality.ToString(), GifQuality.ToString(), QuickCapture ? "quick" : "panel", Video60Fps ? "60" : "preset", GifColors.ToString(), GifDither ? "dither" : "plain", Optimization.ToString(), Audio.ToString(), ((int)Shortcut).ToString(), OpenFolderAfterSave ? "open" : "stay", CountdownSeconds.ToString(), CountdownSound ? "tick" : "mute", CountdownDelay.ToString(), LastAudioQuality.ToString(), AudioDeviceId, AudioDeviceName });
                     if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
                 }
                 finally { if (File.Exists(temp)) File.Delete(temp); }

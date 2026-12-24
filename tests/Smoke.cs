@@ -479,6 +479,58 @@ namespace Bean
             }
         }
 
+        static void CheckPlaybackClock()
+        {
+            // Replay a virtual device whose QPC timestamps trail the desktop by
+            // roughly 51 hours. Vary poll latency across 60,000 ten-ms packets.
+            const long wall = 288668L * LoopbackCapture.Rate;
+            const long origin = 104201L * LoopbackCapture.Rate;
+            const int count = 480;
+            var clock = new PlaybackClock();
+            for (int i = 0; i < 60000; i++)
+            {
+                long offset = i * count;
+                int flags = i == 0 ? 1 : i % 77 == 0 ? 4 : 0;
+                long stamp = i < 30000 ? origin + offset : wall + offset;
+                long start = clock.Map(stamp, offset, count, flags, wall + offset + i % 5 * 147);
+                if (start != wall + offset) throw new Exception("Virtual audio packets lost their spacing.");
+            }
+            long afterGap = wall + 60000 * count + LoopbackCapture.Rate;
+            if (clock.Map(0, 0, count, 5, afterGap) != afterGap)
+                throw new Exception("Playback ignored an actual discontinuity.");
+            var normal = new PlaybackClock();
+            if (normal.Map(wall, 0, count, 0, wall + 680) != wall ||
+                normal.Map(wall + 481, count, count, 0, wall + 1190) != wall + count)
+                throw new Exception("A normal device lost its audio timestamps.");
+            Console.WriteLine("Virtual device clock offset, jitter, reset and gaps passed.");
+        }
+
+        static void CheckDisconnectedOutput(string folder)
+        {
+            const string id = "{0.0.0.00000000}.{00000000-0000-0000-0000-000000000000}";
+            const string name = "Offline test headphones";
+            string path = Path.Combine(folder, "offline-output.txt");
+            new Preferences(path) { AudioDeviceId = id, AudioDeviceName = name }.Save();
+            foreach (bool restoreDefault in new bool[] { false, true })
+            {
+                using (var settings = new Settings(new Preferences(path)))
+                {
+                    settings.Shown += delegate
+                    {
+                        var output = FindByName<ComboBox>(settings, "Playback device");
+                        if (output.SelectedIndex <= 0 || !output.Text.Contains(name))
+                            throw new Exception("A disconnected output disappeared from MP4 settings.");
+                        if (restoreDefault) output.SelectedIndex = 0;
+                        settings.Controls.OfType<Button>().Single(b => b.Text == "Save").PerformClick();
+                    };
+                    if (settings.ShowDialog() != DialogResult.OK) throw new Exception("Saving the offline output failed.");
+                }
+                var saved = new Preferences(path);
+                if (saved.AudioDeviceId != (restoreDefault ? "" : id) || saved.AudioDeviceName != (restoreDefault ? "" : name))
+                    throw new Exception("The disconnected output should persist until Windows default is chosen.");
+            }
+        }
+
         static void CheckOptions(string folder)
         {
             string path = Path.Combine(folder, "preferences.txt");
@@ -486,6 +538,9 @@ namespace Bean
             var prefs = new Preferences(path);
             if (prefs.CountdownSeconds != 3 || !prefs.CountdownSound || !prefs.OpenFolderAfterSave || prefs.Shortcut != CaptureShortcut.Default || prefs.Audio != AudioQuality.Compact || prefs.Optimization != GifOptimization.Balanced || prefs.GifColors != 256 || !prefs.GifDither || prefs.Video60Fps || !prefs.QuickCapture || !prefs.Gif || prefs.Folder != folder || prefs.VideoQuality != Quality.Balanced)
                 throw new Exception("Legacy preferences failed to load.");
+            if (prefs.AudioDeviceId != "" || prefs.AudioDeviceName != "")
+                throw new Exception("Legacy audio should use the Windows default.");
+            string selectedOutput = null;
             using (var settings = new Settings(prefs))
             {
                 settings.Shown += delegate
@@ -513,12 +568,23 @@ namespace Bean
                         var videoChoices = mp4.Controls.OfType<ComboBox>();
                         videoChoices.Single(b => b.AccessibleName == "MP4 audio").SelectedIndex = (int)AudioQuality.High;
                         videoChoices.Single(b => b.AccessibleName == "MP4 quality").SelectedIndex = (int)Quality.High;
+                        var output = videoChoices.Single(b => b.AccessibleName == "Playback device");
+                        if (output.SelectedIndex != 0) throw new Exception("Expected the Windows default playback device.");
+                        if (output.Items.Count > 1)
+                        {
+                            output.SelectedIndex = 1;
+                            selectedOutput = output.Text;
+                        }
                         mp4.Controls.OfType<CheckBox>().Single().Checked = true;
                         settings.Controls.OfType<Button>().Single(b => b.Text == "Save").PerformClick();
                     });
                 };
                 if (settings.ShowDialog() != DialogResult.OK) throw new Exception("Settings failed to save.");
             }
+            if (selectedOutput != null && (String.IsNullOrEmpty(prefs.AudioDeviceId) ||
+                String.IsNullOrEmpty(prefs.AudioDeviceName) || !selectedOutput.Contains(prefs.AudioDeviceName)))
+                throw new Exception("The chosen playback device was not saved.");
+            string savedId = prefs.AudioDeviceId, savedName = prefs.AudioDeviceName;
             prefs.Gif = false; // Select MP4 for this in-memory opening only.
             using (var settings = new Settings(prefs))
             {
@@ -526,6 +592,10 @@ namespace Bean
                 {
                     var tabs = settings.Controls.OfType<TabControl>().Single();
                     if (tabs.SelectedTab.Text != "MP4") throw new Exception("Expected the MP4 settings tab.");
+                    var output = tabs.SelectedTab.Controls.OfType<ComboBox>().Single(b => b.AccessibleName == "Playback device");
+                    if (selectedOutput != null && (output.SelectedIndex <= 0 || !output.Text.Contains(savedName)))
+                        throw new Exception("MP4 settings did not reopen on the saved device.");
+                    output.SelectedIndex = 0;
                     tabs.SelectedTab.Controls.OfType<CheckBox>().Single().Checked = false;
                     tabs.SelectedIndex = 1;
                     tabs.SelectedTab.Controls.OfType<CheckBox>().Single().Checked = true;
@@ -539,6 +609,10 @@ namespace Bean
                 if (prefs.CountdownSeconds != 8 || prefs.OpenFolderAfterSave || prefs.Folder != Path.Combine(folder, "Saved clips") || prefs.Gif || !prefs.Video60Fps || prefs.GifDither) throw new Exception("Cancel applied pending tab edits.");
             }
             var restored = new Preferences(path);
+            if (prefs.AudioDeviceId != savedId || prefs.AudioDeviceName != savedName ||
+                restored.AudioDeviceId != savedId || restored.AudioDeviceName != savedName)
+                throw new Exception("Saving or cancelling changed the selected playback device.");
+            CheckDisconnectedOutput(folder);
             if (restored.CountdownSeconds != 8 || restored.CountdownSound || restored.Shortcut != (Keys.Control | Keys.Shift | Keys.F8) || restored.Audio != AudioQuality.High || restored.Optimization != GifOptimization.Strong || restored.GifColors != 128 || restored.GifDither || !restored.Video60Fps || restored.QuickCapture || restored.VideoQuality != Quality.High || restored.GifQuality != Quality.Small ||
                 !restored.Gif || restored.OpenFolderAfterSave || restored.Folder != Path.Combine(folder, "Saved clips")) throw new Exception("Settings failed to round trip.");
             foreach (Quality quality in Enum.GetValues(typeof(Quality)))
@@ -770,7 +844,7 @@ namespace Bean
                     if (args.Length > 1 && args[1] == "audio") { CheckAudio(args[0], region); return 0; }
                     if (args.Length > 1 && args[1] == "quick")
                     {
-                        CheckGifColours(args[0]); CheckGifGradient(); CheckGifOptimization(args[0]); CheckOptions(args[0]);
+                        CheckPlaybackClock(); CheckGifColours(args[0]); CheckGifGradient(); CheckGifOptimization(args[0]); CheckOptions(args[0]);
                         CheckGifBackground(args[0]); CheckGifHolds(args[0]); CheckStopBeforeCapture(args[0], region); CheckCountdown(args[0], region);
                         CheckQuickCapture(args[0], region); CheckBackground(args[0]); CheckShortcutRecovery(args[0]); return 0;
                     }

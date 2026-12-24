@@ -45,7 +45,8 @@ namespace Bean
     sealed class Settings : BeanForm
     {
         readonly Preferences prefs;
-        readonly ComboBox video, gif, gifColors, optimization, audio;
+        readonly ComboBox video, gif, gifColors, optimization, audio, output;
+        readonly Label outputHint;
         readonly CheckBox quick, video60Fps, gifDither, openFolderAfterSave;
         readonly TextBox recordingFolder;
         readonly NumericUpDown countdown;
@@ -75,7 +76,20 @@ namespace Bean
             mp4.Controls.Add(video60Fps);
             audio = Choice(mp4, "Audio", "MP4 audio", 119, new object[] { "Off", "Compact · 96 kbps", "Balanced · 128 kbps", "High · 192 kbps" });
             audio.SelectedIndex = (int)prefs.Audio;
-            Caption(mp4, "Records sound from your Windows playback device.", Box(16, 150, 380, 25), 13, false).ForeColor = Muted;
+            Caption(mp4, "Playback device", Box(16, 166, 250, 28), 15, true);
+            output = new ComboBox { Bounds = Box(16, 199, 380, 29), DropDownStyle = ComboBoxStyle.DropDownList,
+                AccessibleName = "Playback device", DropDownWidth = Px(460) };
+            mp4.Controls.Add(output);
+            outputHint = Caption(mp4, "", Box(16, 233, 380, 50), 13, false);
+            outputHint.TextAlign = ContentAlignment.TopLeft;
+            output.SelectedIndexChanged += delegate { ShowOutputHint(); };
+            audio.SelectedIndexChanged += delegate { ShowOutputHint(); };
+            LoadOutputs(prefs.AudioDeviceId, prefs.AudioDeviceName);
+            ActionButton(mp4, "Refresh", Box(312, 162, 84, 29), delegate
+            {
+                var choice = (PlaybackDevice)output.SelectedItem;
+                LoadOutputs(choice.Id, choice.Name);
+            }, "Refresh playback devices");
 
             gif = QualityChoice(animation, "GIF quality", prefs.GifQuality, true);
             gifColors = Choice(animation, "Colours", "GIF colours", 76, new object[] { 64, 128, 256 });
@@ -132,6 +146,29 @@ namespace Bean
             CancelButton = cancel;
             var save = ActionButton(this, "Save", Box(338, 425, 94, 34), SaveChoices, "Save settings");
             Accent(save, true); AcceptButton = save;
+        }
+
+        void LoadOutputs(string id, string name)
+        {
+            var devices = PlaybackDevice.Options(id, name);
+            output.BeginUpdate();
+            try
+            {
+                output.Items.Clear();
+                foreach (var device in devices) output.Items.Add(device);
+                output.SelectedIndex = Math.Max(0, devices.FindIndex(d => d.Id == id));
+            }
+            finally { output.EndUpdate(); }
+        }
+
+        void ShowOutputHint()
+        {
+            var device = output.SelectedItem as PlaybackDevice;
+            if (device == null) return;
+            outputHint.ForeColor = device.Available ? Muted : Color.Khaki;
+            outputHint.Text = audio.SelectedIndex == 0 ? "Audio is off. Choose an audio quality to record sound." :
+                !device.Available ? "This output is unavailable. Reconnect it and click Refresh or choose another playback device." :
+                "Choose the output your app plays through. This only affects Bean and leaves Windows settings unchanged.";
         }
 
         ComboBox ShortcutChoice(Control page, string name, Rectangle bounds)
@@ -217,6 +254,9 @@ namespace Bean
             prefs.GifColors = (int)gifColors.SelectedItem; prefs.GifDither = gifDither.Checked;
             prefs.Optimization = (GifOptimization)optimization.SelectedIndex;
             prefs.Audio = (AudioQuality)audio.SelectedIndex;
+            var selected = (PlaybackDevice)output.SelectedItem;
+            prefs.AudioDeviceId = selected.Id;
+            prefs.AudioDeviceName = selected.Name;
             prefs.Video60Fps = video60Fps.Checked;
             prefs.CountdownSeconds = (int)countdown.Value;
             prefs.CountdownSound = countdownSound.Checked;

@@ -59,6 +59,9 @@ namespace Bean
         readonly Label status, timerText;
         readonly Button pause, finish, discard;
         readonly Panel readyOptions, recordingStatus;
+        readonly Label audioStatus;
+        readonly Panel audioLevel;
+        long lastSound;
         readonly Timer timer = new Timer { Interval = 150 };
         readonly Stopwatch countdownClock = new Stopwatch();
         readonly SoundPlayer tickSound = new SoundPlayer(typeof(RecordBar).Assembly.GetManifestResourceStream("Bean.Tick.wav"));
@@ -70,11 +73,14 @@ namespace Bean
         public string Saved { get; private set; }
         public TimeSpan Duration { get { return recording.Elapsed; } }
         public bool AudioUnavailable { get { return recording.AudioUnavailable; } }
+        public bool AudioSilent { get { return recording.AudioSilent; } }
+        bool WithAudio { get { return !prefs.Gif && prefs.Audio != AudioQuality.Off; } }
         public bool LowSpace { get { return recording.LowSpace; } }
         public RecordBar(Rectangle region, Preferences prefs)
         {
             this.region = region; this.prefs = prefs;
-            Text = "Bean • Area ready"; TopMost = true; ClientSize = new Size(Px(prefs.QuickCapture ? 384 : 470), Px(58));
+            Text = "Bean • Area ready"; TopMost = true;
+            ClientSize = new Size(Px(prefs.QuickCapture ? (WithAudio ? 486 : 384) : 470), Px(58));
             var work = Screen.FromRectangle(region).WorkingArea;
             int x = Math.Max(work.Left, Math.Min(work.Right - Width, region.Left));
             int below = region.Bottom + Px(6), above = region.Top - Height - Px(6);
@@ -108,6 +114,11 @@ namespace Bean
                 pause.Left = Px(292);
                 finish.Left = Px(372);
             }
+            audioStatus = Caption(this, "Audio", Box(161, 8, 92, 24), 13, true);
+            audioStatus.Visible = false;
+            audioLevel = new Panel { Bounds = Box(161, 35, 90, 6), BackColor = Soft, Visible = false };
+            audioLevel.Controls.Add(new Panel { BackColor = Leaf, Width = 0, Height = audioLevel.Height });
+            Controls.Add(audioLevel);
             discard.Visible = false;
             border = new Outline(region, Px(72));
             menu = new ContextMenuStrip();
@@ -140,10 +151,14 @@ namespace Bean
             {
                 readyOptions.Hide();
                 recordingStatus.Show();
-                pause.Left = Px(161);
-                finish.Left = Px(239);
-                ClientSize = new Size(Px(384), Px(58));
             }
+            int extra = WithAudio ? 102 : 0;
+            ClientSize = new Size(Px(384 + extra), Px(58));
+            var work = Screen.FromRectangle(region).WorkingArea;
+            Left = Math.Max(work.Left, Math.Min(Left, work.Right - Width));
+            pause.Left = Px(161 + extra);
+            finish.Left = Px(239 + extra);
+            discard.Left = Px(337 + extra);
             if (prefs.CountdownSeconds == 0) { StartRecording(); return; }
             Text = "Bean • Countdown";
             status.Text = "STARTING IN";
@@ -154,7 +169,23 @@ namespace Bean
         }
         void UpdateTimer()
         {
-            if (!countdownClock.IsRunning) { timerText.Text = Clock(recording.Elapsed); return; }
+            if (!countdownClock.IsRunning)
+            {
+                var elapsed = recording.Elapsed;
+                timerText.Text = Clock(elapsed);
+                if (audioStatus.Visible)
+                {
+                    int level = recording.TakeAudioPeak();
+                    bool paused = recording.Paused;
+                    if (level >= AudioTrack.SignalThreshold || paused) lastSound = elapsed.Ticks;
+                    bool quiet = elapsed.Ticks - lastSound >= 3 * TimeSpan.TicksPerSecond;
+                    audioStatus.Text = quiet ? "No signal" : "Audio";
+                    audioStatus.ForeColor = quiet ? Color.Khaki : Muted;
+                    double db = 20 * Math.Log10(Math.Max(1, level) / 32768.0);
+                    audioLevel.Controls[0].Width = paused ? 0 : (int)(audioLevel.Width * Math.Max(0, 1 + db / 66));
+                }
+                return;
+            }
             int remaining = prefs.CountdownSeconds - (int)countdownClock.Elapsed.TotalSeconds;
             if (remaining <= 0) { StartRecording(); return; }
             if (remaining == lastCount) return;
@@ -171,6 +202,7 @@ namespace Bean
             pause.Visible = true;
             if (!prefs.QuickCapture) ReleaseEscape();
             started = true;
+            audioStatus.Visible = audioLevel.Visible = WithAudio;
             Text = "Bean recording";
             status.Text = prefs.Gif ? "REC  ·  GIF" : "REC  ·  MP4";
             pause.Text = "Pause"; SetHint(pause, "Pause or resume (Ctrl+Shift+Space)"); Accent(pause, false);
@@ -188,7 +220,7 @@ namespace Bean
             DwmFlush(); timer.Start();
             try
             {
-                await recording.Start(region, prefs.Gif, prefs.Folder, prefs.Gif ? prefs.GifQuality : prefs.VideoQuality, prefs.Video60Fps, prefs.GifColors, prefs.GifDither, prefs.Optimization, prefs.Audio);
+                await recording.Start(region, prefs.Gif, prefs.Folder, prefs.Gif ? prefs.GifQuality : prefs.VideoQuality, prefs.Video60Fps, prefs.GifColors, prefs.GifDither, prefs.Optimization, prefs.Audio, prefs.AudioDeviceId);
                 if (recording.FinalPath == null) return;
                 if (drop) File.Delete(recording.FinalPath);
                 else Saved = recording.FinalPath;

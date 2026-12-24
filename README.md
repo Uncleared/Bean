@@ -63,7 +63,11 @@ Bean uses H.264 High Profile and requests CABAC compression to reduce MP4 size a
 
 Enable **Settings → MP4 → Record at 60 fps** to use a 60 fps target with any MP4 quality preset. The preset still controls resolution and encoding quality. Actual capture speed depends on the selected area and available CPU. With the option off, Bean uses the frame rates in the table.
 
-MP4 includes sound playing through your default Windows speakers or headphones. Press **Ctrl+Alt+B** and use **System audio** next to **Format** before dragging. Click **Muted** to restore your last MP4 audio quality or **Sound on** to mute. The same setting appears on the floating panel and on the ready bar in panel-first mode. **Settings → MP4 → Audio** offers **Compact (96 kbps, default)**, **Balanced (128 kbps)**, **High (192 kbps)** and **Off**. The enabled presets use stereo AAC. Pause and resume apply to sound and video together. GIF recordings are silent.
+MP4 records the **Windows default** playback device at the start of each recording. If a game or browser plays through a different output, open **Settings → MP4 → Playback device**, select that output (for example, **Headphones (Oculus Virtual Audio Device)**) and choose **Save**. Use **Refresh** if you just connected your headset. Bean remembers the choice without changing Windows settings. Select **Windows default** to switch back.
+
+When sound is enabled, the recording bar shows the audio level going into the MP4. **No signal** appears after three seconds of silence. If the selected device disconnects, Bean retries that same output and keeps recording video. If the entire recording was quiet, Bean shows **No sound detected** when it saves.
+
+Press **Ctrl+Alt+B** and use **System audio** next to **Format** before dragging. Click **Muted** to restore your last MP4 audio quality or **Sound on** to mute. The same setting appears on the floating panel and on the ready bar in panel-first mode. **Settings → MP4 → Audio** offers **Compact (96 kbps, default)**, **Balanced (128 kbps)**, **High (192 kbps)** and **Off**. The enabled presets use stereo AAC. Pause and resume apply to sound and video together. GIF recordings are silent.
 
 Bean writes to disk as it records and imposes no duration cap. Recording requires an active Windows desktop and available storage. If free space drops below 32 MiB, Bean attempts to finish the current file. Pause time is excluded from the clip. Files stay in the selected folder until you choose to share them.
 

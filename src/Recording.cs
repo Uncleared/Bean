@@ -94,6 +94,8 @@ namespace Bean
         int pauseGeneration;
         AudioTrack audioTrack;
         public bool AudioUnavailable { get; private set; }
+        public bool AudioSilent { get; private set; }
+        public int TakeAudioPeak() { lock (gate) return audioTrack == null ? 0 : audioTrack.TakePeak(); }
         public string FinalPath { get; private set; }
         public string PartialPath { get; private set; }
         public bool LowSpace { get; private set; }
@@ -138,7 +140,7 @@ namespace Bean
         [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint milliseconds);
         [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint milliseconds);
 
-        public Task Start(Rectangle region, bool gif, string folder, Quality quality, bool video60Fps, int gifColors, bool gifDither, GifOptimization optimization, AudioQuality audioQuality)
+        public Task Start(Rectangle region, bool gif, string folder, Quality quality, bool video60Fps, int gifColors, bool gifDither, GifOptimization optimization, AudioQuality audioQuality, string audioDeviceId = "")
         {
             string name = "Bean " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss") + " " + Guid.NewGuid().ToString("N").Substring(0, 8);
             string ext = gif ? ".gif" : ".mp4";
@@ -151,7 +153,7 @@ namespace Bean
                 var size = OutputSize(region.Size, gif, preset);
                 int fps = preset.FrameRate(gif, video60Fps);
                 using (var frame = new DesktopFrame(region, size))
-                using (var audio = !gif && audioQuality != AudioQuality.Off ? new AudioTrack() : null)
+                using (var audio = !gif && audioQuality != AudioQuality.Off ? new AudioTrack(audioDeviceId) : null)
                 using (var encoder = gif ? (IFrames)new GifWriter(PartialPath, size, gifColors, gifDither, optimization) : new Mp4Writer(PartialPath, size, fps, preset, audioQuality))
                 {
                     if (StartClock(frame, audio)) Capture(frame, audio, encoder, fps, folder);
@@ -247,6 +249,7 @@ namespace Bean
                 Thread.Sleep(30);
                 audio.Pump((Mp4Writer)encoder, videoEnd);
                 AudioUnavailable = audio.HadDeviceError;
+                AudioSilent = !audio.HasSignal;
             }
             encoder.Finish();
         }

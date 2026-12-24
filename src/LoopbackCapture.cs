@@ -5,7 +5,40 @@ using System.Runtime.InteropServices;
 
 namespace Bean
 {
-    // All WASAPI calls run on the recorder's worker thread. Windows converts the
+    // WASAPI positions and packet times are mapped into 48 kHz wall-clock frames.
+    // Some virtual drivers report a distant clock origin without setting the
+    // timestamp error flag. Learn that offset once, retaining the packet spacing.
+    sealed class PlaybackClock
+    {
+        const int Tolerance = LoopbackCapture.Rate * 75 / 1000;
+        long correction, previousEnd, nextPosition;
+        bool started;
+
+        public long Map(long timestamp, long position, int count, int flags, long estimate)
+        {
+            bool adjacent = started && (flags & 1) == 0 && position == nextPosition;
+            long fallback = adjacent && Math.Abs(previousEnd - estimate) <= Tolerance ? previousEnd : estimate;
+            long start;
+            if ((flags & 4) != 0 || timestamp <= 0) start = fallback;
+            else
+            {
+                start = timestamp + correction;
+                if (Math.Abs(start - estimate) > Tolerance)
+                {
+                    start = fallback;
+                    correction = start - timestamp;
+                }
+                // Smooth small clock jitter only across contiguous samples.
+                if (adjacent && Math.Abs(start - previousEnd) <= 2) start = previousEnd;
+            }
+            previousEnd = start + count;
+            nextPosition = position + count;
+            started = true;
+            return start;
+        }
+    }
+
+    // Capture runs on the recorder's worker thread. Windows converts the
     // shared render mix to the same stereo PCM format that the AAC encoder consumes.
     sealed class LoopbackCapture : IDisposable
     {
@@ -18,18 +51,6 @@ namespace Bean
             public ushort alignment, bits, extra;
         }
 
-        [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Devices { }
-        [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        interface IDevices
-        {
-            void EnumAudioEndpoints();
-            void GetDefaultAudioEndpoint(int flow, int role, out IDevice device);
-        }
-        [ComImport, Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        interface IDevice
-        {
-            void Activate(ref Guid id, int context, IntPtr options, [MarshalAs(UnmanagedType.Interface)] out IClient client);
-        }
         [ComImport, Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IClient
         {
@@ -47,43 +68,35 @@ namespace Bean
             void GetNextPacketSize(out int frames);
         }
 
-        sealed class Packet { public long Start; public int Count; public byte[] Data; }
+        sealed class Packet { public long Start, Position; public int Count, Flags; public byte[] Data; }
+        readonly PlaybackClock clock = new PlaybackClock();
+        readonly List<Packet> batch = new List<Packet>();
         readonly Queue<Packet> packets = new Queue<Packet>();
         IClient client;
         ICapture capture;
-        long previousEnd;
         public static long Frames(long ticks, long frequency)
         { return ticks / frequency * Rate + (ticks % frequency * Rate + frequency / 2) / frequency; }
         public static long Now { get { return Frames(Stopwatch.GetTimestamp(), Stopwatch.Frequency); } }
 
-        public LoopbackCapture()
+        public LoopbackCapture(string deviceId)
         {
-            var devices = (IDevices)new Devices();
-            IDevice device = null;
             try
             {
-                devices.GetDefaultAudioEndpoint(0, 0, out device);
-                Guid id = typeof(IClient).GUID;
-                device.Activate(ref id, 23, IntPtr.Zero, out client);
+                client = (IClient)PlaybackDevice.Activate(deviceId, typeof(IClient).GUID);
                 var format = new WaveFormat { tag = 1, channels = 2, rate = Rate,
                     bytesPerSecond = Rate * BlockAlign, alignment = BlockAlign, bits = 16 };
                 const uint loopback = 0x20000, autoConvert = 0x80000000, highQualityResampling = 0x08000000;
                 client.Initialize(0, loopback | autoConvert | highQualityResampling, 10000000, 0, ref format, IntPtr.Zero);
-                id = typeof(ICapture).GUID;
+                Guid id = typeof(ICapture).GUID;
                 client.GetService(ref id, out capture);
                 client.Start();
             }
             catch { Dispose(); throw; }
-            finally
-            {
-                if (device != null) Marshal.ReleaseComObject(device);
-                Marshal.ReleaseComObject(devices);
-            }
         }
 
         public void Poll()
         {
-            int count;
+            int count, total = 0;
             capture.GetNextPacketSize(out count);
             while (count != 0)
             {
@@ -93,21 +106,29 @@ namespace Bean
                 try
                 {
                     if (count == 0) break;
-                    long start = Frames(qpc, TimeSpan.TicksPerSecond);
-                    if ((flags & 4) != 0) start = previousEnd > 0 && (flags & 1) == 0 ? previousEnd : Now - count;
-                    if (Math.Abs(start - previousEnd) <= 2) start = previousEnd;
-                    var p = new Packet { Start = start, Count = count };
+                    var p = new Packet { Start = Frames(qpc, TimeSpan.TicksPerSecond),
+                        Position = position, Count = count, Flags = flags };
                     if ((flags & 2) == 0)
                     {
                         p.Data = new byte[count * BlockAlign];
                         Marshal.Copy(data, p.Data, 0, p.Data.Length);
                     }
-                    packets.Enqueue(p);
-                    previousEnd = start + count;
+                    batch.Add(p);
+                    total += count;
                 }
                 finally { capture.ReleaseBuffer(count); }
                 capture.GetNextPacketSize(out count);
             }
+            // Backdate the whole batch. Stamping each packet with the poll time
+            // would overlap samples whenever a video frame takes longer to encode.
+            long estimate = Now - total;
+            foreach (var packet in batch)
+            {
+                packet.Start = clock.Map(packet.Start, packet.Position, packet.Count, packet.Flags, estimate);
+                packets.Enqueue(packet);
+                estimate += packet.Count;
+            }
+            batch.Clear();
         }
 
         public void SkipBefore(long wall)

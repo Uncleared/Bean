@@ -244,7 +244,7 @@ namespace Bean
         {
             if (selecting || !Enabled || IsDisposed) return;
             selecting = true; tray.Visible = false;
-            string savedFolder = null;
+            string savedFolder = null, warning = null;
             try
             {
                 Hide(); DwmFlush();
@@ -264,7 +264,10 @@ namespace Bean
                     {
                         lastFile = bar.Saved; play.Visible = true;
                         if (prefs.OpenFolderAfterSave) savedFolder = Path.GetDirectoryName(lastFile);
-                        message.Text = bar.LowSpace ? "Saved • Disk almost full" : bar.AudioUnavailable ? "Saved • Audio interrupted" : "Saved   ·   " + RecordBar.Clock(bar.Duration) + "   ·   " + Path.GetExtension(lastFile).TrimStart('.').ToUpperInvariant();
+                        if (bar.AudioSilent) warning = "No sound detected";
+                        else if (bar.AudioUnavailable) warning = "Audio interrupted";
+                        message.Text = bar.LowSpace ? "Saved • Disk almost full" : warning != null ? "Saved • " + warning :
+                            "Saved   ·   " + RecordBar.Clock(bar.Duration) + "   ·   " + Path.GetExtension(lastFile).TrimStart('.').ToUpperInvariant();
                     }
                 }
             }
@@ -276,6 +279,8 @@ namespace Bean
                 audio.RefreshSelection();
                 tray.Visible = true;
                 if (!background) ShowPanel();
+                else if (warning != null) tray.ShowBalloonTip(5000, "Saved • " + warning,
+                    "Check the playback device in Settings → MP4.", ToolTipIcon.Warning);
             }
             if (savedFolder != null) openSavedFolder(savedFolder);
         }
